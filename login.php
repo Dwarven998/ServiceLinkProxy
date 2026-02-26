@@ -1,8 +1,7 @@
 <?php
-require_once 'config/session.php'; // Include session config FIRST
+require_once 'config/session.php';
 require_once 'config/database.php';
 
-// Redirect if already logged in
 if (isset($_SESSION['user_id'])) {
     switch ($_SESSION['user_role']) {
         case 'superadmin':
@@ -15,8 +14,6 @@ if (isset($_SESSION['user_id'])) {
         case 'staff':
             header('Location: staff/dashboard.php');
             exit;
-            // Any non-employee roles (e.g. legacy 'user' / student accounts)
-            // are not allowed to stay logged in.
         default:
             session_unset();
             session_destroy();
@@ -40,9 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $user = $stmt->fetch();
 
             if ($user && password_verify($password, $user['password_hash'])) {
-                // Block student / non-employee roles from logging in
                 if (!in_array($user['role'], ['superadmin', 'admin', 'department_admin', 'staff'], true)) {
-                    $error = 'Access denied. This system is only for employees. Please contact your administrator if you believe this is an error.';
+                    $error = 'Access denied. This system is only for employees.';
                 } else {
                     $_SESSION['user_id'] = $user['id'];
                     $_SESSION['user_name'] = $user['first_name'] . ' ' . $user['last_name'];
@@ -50,11 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     $_SESSION['user_role'] = $user['role'];
                     $_SESSION['department_id'] = $user['department_id'];
 
-                    // Update last login
                     $stmt = $pdo->prepare("UPDATE users SET updated_at = NOW() WHERE id = ?");
                     $stmt->execute([$user['id']]);
 
-                    // Redirect to role-specific dashboard
                     switch ($user['role']) {
                         case 'superadmin':
                         case 'admin':
@@ -85,175 +79,161 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - ServiceLink</title>
-
-    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-    <!-- CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="assets/css/style.css" rel="stylesheet">
-
     <style>
         :root {
-            /* Theme Colors based on your image */
             --brand-purple: #5a4ad1;
-            /* The deep purple button color */
-            --brand-purple-hover: #4839b0;
-            --brand-bg-right: #a594f9;
-            /* The lighter purple background */
+            --brand-purple-light: #7b6ce0;
+            --brand-purple-dark: #4535b0;
             --text-main: #101828;
             --text-muted: #667085;
-            --border-color: #d0d5dd;
+            --border-color: #eaecf0;
+            --glass-bg: rgba(255, 255, 255, 0.9);
+            --glass-border: rgba(255, 255, 255, 0.7);
+            --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.06);
         }
 
         body,
         html {
             height: 100%;
             font-family: 'Inter', sans-serif;
-            background-color: #ffffff;
+            background: #f8f9fc;
             overflow-x: hidden;
+            color: var(--text-main);
         }
 
-        /* Full Height Split Layout */
         .split-screen {
             min-height: 100vh;
-            display: flex;
         }
 
-        /* Left Side */
         .login-panel {
-            background: #ffffff;
+            background: var(--glass-bg);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border-right: 1px solid var(--glass-border);
+            box-shadow: var(--glass-shadow);
             display: flex;
             flex-direction: column;
             justify-content: center;
             position: relative;
             padding: 4rem;
+            z-index: 10;
         }
 
-        /* Logo positioning */
         .brand-logo {
             position: absolute;
-            top: 2rem;
+            top: 3rem;
             left: 4rem;
             font-weight: 700;
-            font-size: 1.25rem;
-            color: var(--text-main);
+            font-size: 1.4rem;
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
+            color: var(--text-main);
+            text-decoration: none;
+            transition: transform 0.2s ease;
+        }
+
+        .brand-logo:hover {
+            transform: scale(1.02);
+            color: var(--text-main);
         }
 
         .brand-logo i {
             color: var(--brand-purple);
         }
 
-        /* Form Styling */
         .login-header h1 {
-            font-weight: 600;
-            color: var(--text-main);
-            font-size: 2rem;
-            margin-bottom: 0.5rem;
+            font-weight: 800;
+            font-size: 2.5rem;
+            margin-bottom: 0.75rem;
+            letter-spacing: -1.2px;
+            color: #101828;
         }
 
         .login-header p {
             color: var(--text-muted);
-            margin-bottom: 2rem;
+            margin-bottom: 3rem;
+            font-size: 1.1rem;
         }
 
         .form-label {
-            font-weight: 500;
-            font-size: 0.875rem;
+            font-weight: 600;
+            font-size: 0.9rem;
             color: #344054;
-            margin-bottom: 6px;
+            margin-bottom: 8px;
         }
 
         .form-control {
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 0.75rem 1rem;
-            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+            background: #fff;
+            border: 1.5px solid var(--border-color);
+            border-radius: 12px;
+            padding: 0.85rem 1.25rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             font-size: 1rem;
-            transition: all 0.2s;
         }
 
         .form-control:focus {
             border-color: var(--brand-purple);
-            box-shadow: 0 0 0 4px rgba(90, 74, 209, 0.15);
+            box-shadow: 0 0 0 4px rgba(90, 74, 209, 0.1);
+            outline: none;
         }
 
-        /* Main Action Button */
+        .custom-input-group {
+            display: flex;
+            background: #fff;
+            border: 1.5px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .custom-input-group:focus-within {
+            border-color: var(--brand-purple);
+            box-shadow: 0 0 0 4px rgba(90, 74, 209, 0.1);
+        }
+
+        .custom-input-group .form-control {
+            border: none;
+            flex-grow: 1;
+        }
+
+        .custom-input-group .btn-toggle {
+            border: none;
+            background: transparent;
+            padding-right: 1.25rem;
+            color: #98A2B3;
+        }
+
         .btn-primary-purple {
-            background-color: var(--brand-purple);
-            border: 1px solid var(--brand-purple);
+            background: linear-gradient(135deg, var(--brand-purple) 0%, var(--brand-purple-dark) 100%);
+            border: none;
             color: white;
-            font-weight: 600;
-            padding: 0.75rem;
-            border-radius: 8px;
+            font-weight: 700;
+            padding: 1rem;
+            border-radius: 12px;
             width: 100%;
-            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
-            transition: all 0.2s;
+            box-shadow: 0 4px 15px rgba(90, 74, 209, 0.35);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
         .btn-primary-purple:hover {
-            background-color: var(--brand-purple-hover);
-            border-color: var(--brand-purple-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(90, 74, 209, 0.45);
+            color: #fff;
         }
 
-        /* Google Button */
-        .btn-google {
-            background-color: #ffffff;
-            border: 1px solid var(--border-color);
-            color: #344054;
-            font-weight: 600;
-            padding: 0.75rem;
-            border-radius: 8px;
-            width: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            margin-top: 1rem;
-            transition: background-color 0.2s;
+        .btn-primary-purple:active {
+            transform: translateY(0);
         }
 
-        .btn-google:hover {
-            background-color: #f9fafb;
-            color: #1d2939;
-        }
-
-        /* Links */
-        .forgot-link {
-            color: var(--brand-purple);
-            font-weight: 600;
-            font-size: 0.875rem;
-            text-decoration: none;
-        }
-
-        .forgot-link:hover {
-            text-decoration: underline;
-        }
-
-        .signup-text {
-            text-align: center;
-            margin-top: 2rem;
-            color: var(--text-muted);
-            font-size: 0.875rem;
-        }
-
-        .signup-text a {
-            color: var(--brand-purple);
-            font-weight: 600;
-            text-decoration: none;
-        }
-
-        /* Right Side (Illustration) */
         .illustration-panel {
-            background-color: #b0a4f5;
-            /* Fallback */
-            background: linear-gradient(135deg, #b0a4f5 0%, #9084e5 100%);
+            background: linear-gradient(135deg, #667eea 0%, var(--brand-purple-dark) 100%);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -261,172 +241,162 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             overflow: hidden;
         }
 
-        /* Simulating the illustration vibe using CSS/Icons */
+        .blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.6;
+            mix-blend-mode: screen;
+            pointer-events: none;
+        }
+
+        .blob-1 {
+            top: -15%;
+            left: -10%;
+            width: 55vw;
+            height: 55vw;
+            background: #a594f9;
+        }
+
+        .blob-2 {
+            bottom: -20%;
+            right: -5%;
+            width: 50vw;
+            height: 50vw;
+            background: #48c6ef;
+        }
+
         .illustration-content {
             text-align: center;
-            color: white;
+            color: #fff;
             z-index: 2;
+            padding: 0 4rem;
         }
 
-        .illustration-circle {
-            width: 400px;
-            height: 400px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 50%;
-            position: absolute;
-            z-index: 1;
+        .illustration-content i {
+            margin-bottom: 2rem;
+            filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.2));
         }
 
-        .c-1 {
-            top: 10%;
-            right: -50px;
+        .illustration-content h3 {
+            font-weight: 800;
+            font-size: 2.25rem;
+            letter-spacing: -0.5px;
+            margin-bottom: 1rem;
         }
 
-        .c-2 {
-            bottom: 10%;
-            left: -50px;
-            width: 200px;
-            height: 200px;
+        .illustration-content p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+            font-weight: 400;
+            line-height: 1.6;
         }
 
-        .c-3 {
-            top: 40%;
-            left: 40%;
-            width: 50px;
-            height: 50px;
-            opacity: 0.5;
-        }
-
-        /* Responsive Adjustments */
         @media (max-width: 992px) {
             .brand-logo {
                 left: 2rem;
+                top: 2rem;
             }
 
             .login-panel {
-                padding: 2rem;
+                padding: 5rem 2rem 3rem;
+            }
+
+            .login-header h1 {
+                font-size: 2.2rem;
             }
         }
     </style>
 </head>
 
 <body>
-
     <div class="container-fluid p-0">
         <div class="row g-0 split-screen">
-
-            <!-- LEFT SIDE: Login Form -->
             <div class="col-lg-6 login-panel">
-
-                <!-- Logo Area -->
-                <div class="brand-logo">
-                    <i class="fas fa-cubes fa-lg"></i> <!-- Placeholder Icon like the cubes in your image -->
+                <a href="#" class="brand-logo">
+                    <i class="fas fa-cubes fa-lg"></i>
                     <span>ServiceLink</span>
-                </div>
-
-                <div class="row justify-content-center w-100">
-                    <div class="col-md-10 col-lg-8">
-
+                </a>
+                <div class="row justify-content-center w-100 m-0">
+                    <div class="col-md-10 col-lg-8 px-0">
                         <div class="login-header">
                             <h1>Welcome back</h1>
-                            <p>Please enter your details</p>
+                            <p>Please enter your credentials to access the portal</p>
                         </div>
 
                         <?php if ($error): ?>
-                            <div class="alert alert-danger">
-                                <?php echo htmlspecialchars($error); ?>
-                            </div>
-                        <?php endif; ?>
-
-                        <?php if ($success): ?>
-                            <div class="alert alert-success">
-                                <?php echo htmlspecialchars($success); ?>
+                            <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-4 d-flex align-items-center">
+                                <i class="fas fa-exclamation-circle me-3 fs-5"></i>
+                                <div><?php echo htmlspecialchars($error); ?></div>
                             </div>
                         <?php endif; ?>
 
                         <form method="POST" action="">
-                            <div class="mb-3">
-                                <label for="email" class="form-label">Email address</label>
-                                <input type="email" class="form-control" id="email" name="email"
-                                    value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>" required>
+                            <div class="mb-4">
+                                <label for="email" class="form-label text-uppercase ls-wide">Email address</label>
+                                <input type="email" class="form-control" id="email" name="email" value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>" placeholder="name@company.com" required>
                             </div>
 
-                            <div class="mb-3">
-                                <label for="password" class="form-label">Password</label>
-                                <div class="input-group">
-                                    <input type="password" class="form-control" id="password" name="password" required style="border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0;">
-                                    <button class="btn btn-outline-secondary" type="button" id="togglePassword" style="border-left: none; border-color: var(--border-color); border-top-left-radius: 0; border-bottom-left-radius: 0;">
-                                        <i class="fas fa-eye text-muted"></i>
+                            <div class="mb-4">
+                                <label for="password" class="form-label text-uppercase ls-wide">Password</label>
+                                <div class="custom-input-group">
+                                    <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
+                                    <button class="btn btn-toggle" type="button" id="togglePassword">
+                                        <i class="fas fa-eye" id="toggleIcon"></i>
                                     </button>
                                 </div>
                             </div>
 
-                            <div class="d-flex justify-content-between align-items-center mb-4">
-                                <div class="form-check">
+                            <div class="d-flex justify-content-between align-items-center mb-5">
+                                <div class="form-check custom-checkbox">
                                     <input class="form-check-input" type="checkbox" id="remember">
-                                    <label class="form-check-label text-muted small" for="remember">
-                                        Remember for 30 days
-                                    </label>
+                                    <label class="form-check-label text-muted small" for="remember">Keep me signed in</label>
                                 </div>
-                                <a href="forgot-password.php" class="forgot-link">Forgot password</a>
+                                <a href="forgot-password.php" class="text-decoration-none small fw-bold" style="color: var(--brand-purple)">Reset password</a>
                             </div>
 
-                            <button type="submit" class="btn btn-primary-purple mb-3">
-                                Sign in
-                            </button>
+                            <button type="submit" class="btn btn-primary-purple py-3">Sign into Portal</button>
 
-                            <a href="auth/google-login.php" class="btn btn-google">
-                                <i class="fab fa-google"></i>
-                                Sign in with Google
-                            </a>
-
-                            <div class="signup-text">
-                                Don't have an account? Contact the administrator to create an account.
+                            <div class="text-center mt-5 text-muted small">
+                                Need access? <span class="fw-bold text-dark">Contact IT Administration</span>
                             </div>
                         </form>
-
                     </div>
                 </div>
             </div>
 
-            <!-- RIGHT SIDE: Illustration -->
             <div class="col-lg-6 d-none d-lg-flex illustration-panel">
-                <!-- Decorative Circles -->
-                <div class="illustration-circle c-1"></div>
-                <div class="illustration-circle c-2"></div>
-                <div class="illustration-circle c-3"></div>
-
+                <div class="blob blob-1"></div>
+                <div class="blob blob-2"></div>
                 <div class="illustration-content">
-                    <!-- Large Icon to mimic the Support Agent illustration -->
-                    <i class="fas fa-headset fa-8x mb-4" style="opacity: 0.9;"></i>
-                    <h3 class="mt-3">We are here to help</h3>
-                    <p class="opacity-75">Connect with your team and manage services efficiently.</p>
+                    <div class="mb-4 d-inline-block p-4 bg-white bg-opacity-10 rounded-5 backdrop-blur">
+                        <i class="fas fa-headset fa-6x text-white"></i>
+                    </div>
+                    <h3>ServiceLink – Your Helpdesk, Simplified</h3>
+                    <p>Where Support Meets Speed.</p>
                 </div>
             </div>
-
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Toggle password visibility logic
-        document.getElementById('togglePassword').addEventListener('click', function() {
-            const password = document.getElementById('password');
-            const icon = this.querySelector('i');
+        const toggleBtn = document.getElementById('togglePassword');
+        const passwordInput = document.getElementById('password');
+        const toggleIcon = document.getElementById('toggleIcon');
 
-            if (password.type === 'password') {
-                password.type = 'text';
-                icon.classList.remove('fa-eye');
-                icon.classList.add('fa-eye-slash');
+        toggleBtn.addEventListener('click', function() {
+            const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+            passwordInput.setAttribute('type', type);
+
+            if (type === 'text') {
+                toggleIcon.classList.replace('fa-eye', 'fa-eye-slash');
             } else {
-                password.type = 'password';
-                icon.classList.remove('fa-eye-slash');
-                icon.classList.add('fa-eye');
+                toggleIcon.classList.replace('fa-eye-slash', 'fa-eye');
             }
         });
 
-        // Auto-focus logic
-        document.getElementById('email').focus();
+        window.onload = () => document.getElementById('email').focus();
     </script>
 </body>
 

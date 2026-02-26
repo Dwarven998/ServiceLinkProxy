@@ -13,10 +13,10 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
 ?>
 
 <nav id="sidebarMenu" class="dashboard-sidebar">
-    <div class="pt-3">
+    <div class="pt-3 pb-5">
         <!-- User Profile Section -->
-        <div class="text-center mb-4 p-3">
-            <div class="mb-3">
+        <div class="text-center mb-4 p-4 border-bottom border-light">
+            <div class="mb-3 position-relative d-inline-block">
                 <?php
                 // Get user profile picture from database
                 $profile_picture = null;
@@ -32,17 +32,17 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
 
                 if ($profile_picture): ?>
                     <img src="<?php echo ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == 'staff' || $current_dir == 'student') ? '../' . htmlspecialchars($profile_picture) : htmlspecialchars($profile_picture); ?>"
-                        alt="Profile" class="rounded-circle border border-2 border-white"
-                        style="width: 60px; height: 60px; object-fit: cover;">
+                        alt="Profile" class="rounded-circle shadow-sm"
+                        style="width: 70px; height: 70px; object-fit: cover; border: 3px solid #fff;">
                 <?php else: ?>
-                    <div class="bg-white bg-opacity-20 rounded-circle d-inline-flex align-items-center justify-content-center border border-2 border-white"
-                        style="width: 60px; height: 60px;">
-                        <i class="fas fa-user fa-2x text-white"></i>
+                    <div class="bg-light rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm"
+                        style="width: 70px; height: 70px; border: 3px solid #fff;">
+                        <i class="fas fa-user fa-2x text-secondary"></i>
                     </div>
                 <?php endif; ?>
             </div>
-            <h6 class="text-white mb-1"><?php echo htmlspecialchars($_SESSION['user_name']); ?></h6>
-            <small class="text-white-50">
+            <h6 class="text-dark fw-bold mb-1"><?php echo htmlspecialchars($_SESSION['user_name']); ?></h6>
+            <small class="text-muted fw-medium badge bg-light text-secondary border mt-1 px-2 py-1">
                 <?php echo ucfirst(str_replace('_', ' ', $_SESSION['user_role'])); ?>
             </small>
         </div>
@@ -120,8 +120,8 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
                             $row = $stmt->fetch();
                             $avg_days = $row && $row['avg_days'] !== null ? round($row['avg_days']) : null;
                         }
-                        if ($new_count > 0) echo '<span class="badge bg-info ms-2">' . $new_count . '</span>';
-                        if ($avg_days !== null) echo ' <small class="text-white-50 ms-1">(~' . $avg_days . 'd)</small>';
+                        if ($new_count > 0) echo '<span class="badge bg-danger ms-auto rounded-pill">' . $new_count . '</span>';
+                        if ($avg_days !== null) echo ' <small class="text-muted ms-1" style="font-size: 0.75rem;">(~' . $avg_days . 'd)</small>';
                     } catch (PDOException $e) {
                     }
                     ?>
@@ -129,7 +129,7 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
             </li>
 
             <!-- Divider -->
-            <hr class="my-3 text-white-50">
+            <hr class="my-3 mx-4 text-secondary opacity-25">
 
             <!-- Reports Section -->
             <li class="nav-item">
@@ -167,12 +167,13 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
                 </li>
             <?php endif; ?>
 
-            <!-- Department Admin Section -->
+            <!-- Department Admin Section (FIXED: Added the active class check here) -->
             <?php if ($_SESSION['user_role'] == 'department_admin'): ?>
                 <li class="nav-item">
-                    <a class="nav-link" href="<?php echo ($current_dir == 'department') ? 'staff.php' : 'department/staff.php'; ?>">
+                    <a class="nav-link <?php echo ($current_page == 'staff.php') ? 'active' : ''; ?>"
+                        href="<?php echo ($current_dir == 'department') ? 'staff.php' : 'department/staff.php'; ?>">
                         <i class="fas fa-user-tie me-2"></i>
-                        Manage Staff
+                        Manage User
                     </a>
                 </li>
             <?php endif; ?>
@@ -197,17 +198,17 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
                                     break;
                             }
                             ?>">
-                    <i class="fas fa-user me-2"></i>
+                    <i class="fas fa-user-cog me-2"></i>
                     Profile Settings
                 </a>
             </li>
 
             <!-- Divider -->
-            <hr class="my-3 text-white-50">
+            <hr class="my-3 mx-4 text-secondary opacity-25">
 
             <!-- Logout -->
             <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'logout.php') ? 'active' : ''; ?>"
+                <a class="nav-link text-danger <?php echo ($current_page == 'logout.php') ? 'active' : ''; ?>"
                     href="<?php echo ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == 'staff' || $current_dir == 'student') ? '../logout.php' : 'logout.php'; ?>"
                     onclick="return confirm('Are you sure you want to logout?')">
                     <i class="fas fa-sign-out-alt me-2"></i>
@@ -218,12 +219,12 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
 
         <!-- System Status (for admins) -->
         <?php if (in_array($_SESSION['user_role'], ['admin', 'superadmin'], true)): ?>
-            <div class="mt-4 p-3 bg-white bg-opacity-10 rounded mx-3">
-                <h6 class="text-white mb-2">
-                    <i class="fas fa-server me-1"></i>
+            <div class="mt-4 p-3 bg-light border border-light rounded-4 mx-3 shadow-sm">
+                <h6 class="text-dark fw-bold mb-2 d-flex align-items-center">
+                    <i class="fas fa-server text-success me-2"></i>
                     System Status
                 </h6>
-                <div class="small text-white-50">
+                <div class="small text-muted fw-medium lh-lg">
                     <?php
                     try {
                         // Get system stats
@@ -233,10 +234,10 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
                         $stmt = $pdo->query("SELECT COUNT(*) as total FROM users WHERE is_active = 1");
                         $active_users = $stmt->fetch()['total'];
 
-                        echo "Today: {$today_tickets} tickets<br>";
-                        echo "Active users: {$active_users}";
+                        echo "<div class='d-flex justify-content-between'><span>Today's Tickets:</span> <span class='text-dark fw-bold'>{$today_tickets}</span></div>";
+                        echo "<div class='d-flex justify-content-between'><span>Active Users:</span> <span class='text-dark fw-bold'>{$active_users}</span></div>";
                     } catch (PDOException $e) {
-                        echo "Status unavailable";
+                        echo "<span class='text-danger'><i class='fas fa-exclamation-circle me-1'></i> Status unavailable</span>";
                     }
                     ?>
                 </div>
@@ -245,13 +246,48 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
     </div>
 </nav>
 
-<!-- Mobile Menu Toggle -->
-<button class="navbar-toggler d-md-none" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarMenu"
-    style="position: fixed; top: 10px; left: 10px; z-index: 1050;">
-    <span class="navbar-toggler-icon"></span>
+<!-- Mobile Menu Toggle (Kept for fallback, though main nav handles it) -->
+<button class="navbar-toggler d-md-none bg-white border shadow-sm p-2 rounded" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarMenu"
+    style="position: fixed; top: 12px; left: 15px; z-index: 1050; border-color: rgba(0,0,0,0.1);">
+    <i class="fas fa-bars text-secondary"></i>
 </button>
 
 <style>
+    /* UI Enhancements for Sidebar Links */
+    .sidebar-nav .nav-link {
+        color: #6c757d;
+        border-radius: 0.5rem;
+        margin: 0.25rem 1rem;
+        padding: 0.75rem 1rem;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+    }
+
+    .sidebar-nav .nav-link i {
+        width: 24px;
+        text-align: center;
+        font-size: 1.1rem;
+    }
+
+    .sidebar-nav .nav-link:hover {
+        background-color: #f8f9fa;
+        color: #5a4ad1;
+        /* Primary color to match dashboard */
+    }
+
+    .sidebar-nav .nav-link.active {
+        background-color: rgba(90, 74, 209, 0.08);
+        color: #5a4ad1;
+        font-weight: 600;
+    }
+
+    .sidebar-nav .nav-link.text-danger:hover {
+        background-color: rgba(220, 53, 69, 0.08);
+        color: #dc3545 !important;
+    }
+
     /* Force mobile sidebar behavior */
     @media (max-width: 768px) {
         #sidebarMenu {
@@ -284,7 +320,7 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
             position: fixed !important;
             top: 70px !important;
             left: 0 !important;
-            width: 250px !important;
+            width: 260px !important;
             height: calc(100vh - 70px) !important;
             transform: translateX(0) !important;
             z-index: 1040 !important;
@@ -293,12 +329,30 @@ if ($current_dir == 'admin' || $current_dir == 'department' || $current_dir == '
         }
 
         .dashboard-content {
-            margin-left: 250px !important;
+            margin-left: 260px !important;
             padding-top: 90px !important;
             padding-left: 30px !important;
             padding-right: 30px !important;
             padding-bottom: 30px !important;
         }
+    }
+
+    /* Custom Scrollbar for Sidebar */
+    #sidebarMenu::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    #sidebarMenu::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    #sidebarMenu::-webkit-scrollbar-thumb {
+        background: rgba(0, 0, 0, 0.1);
+        border-radius: 10px;
+    }
+
+    #sidebarMenu::-webkit-scrollbar-thumb:hover {
+        background: rgba(0, 0, 0, 0.2);
     }
 </style>
 

@@ -9,475 +9,358 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'department_admin'
     exit;
 }
 
+$user_id = $_SESSION['user_id'];
+$user_role = $_SESSION['user_role'];
 $department_id = $_SESSION['department_id'];
 
-// Get filters
-$date_from = $_GET['date_from'] ?? date('Y-m-01');
-$date_to = $_GET['date_to'] ?? date('Y-m-d');
-$status_filter = $_GET['status'] ?? '';
-$priority_filter = $_GET['priority'] ?? '';
-$assigned_filter = $_GET['assigned'] ?? '';
-$search = $_GET['search'] ?? '';
+// Get the single Smart Search parameter
+$q = trim($_GET['q'] ?? '');
 
-// Build query conditions
-$where_conditions = ["DATE(t.created_at) BETWEEN ? AND ?", "t.department_id = ?"];
-$params = [$date_from, $date_to, $department_id];
+// Default values for date range (current month)
+$date_from = date('Y-m-01');
+$date_to   = date('Y-m-d');
+$search = '';
 
-if ($status_filter) {
-    $where_conditions[] = "t.status = ?";
-    $params[] = $status_filter;
+// Smart Parsing for Date or Keyword
+if (!empty($q)) {
+    if (preg_match('/^\d{4}$/', $q)) {
+        $date_from = $q . '-01-01';
+        $date_to   = $q . '-12-31';
+    } elseif (preg_match('/^\d{4}-\d{2}$/', $q)) {
+        $date_from = $q . '-01';
+        $date_to   = date('Y-m-t', strtotime($date_from));
+    } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $q)) {
+        $date_from = $q;
+        $date_to   = $q;
+    } else {
+        $search = $q;
+    }
 }
 
-if ($priority_filter) {
-    $where_conditions[] = "t.priority = ?";
-    $params[] = $priority_filter;
-}
-
-if ($assigned_filter) {
-    $where_conditions[] = "t.assigned_to = ?";
-    $params[] = $assigned_filter;
-}
+// Build WHERE clause strictly for OWN tickets
+$where_conditions = ["DATE(t.created_at) BETWEEN ? AND ?", "t.requester_id = ?"];
+$params = [$date_from, $date_to, $user_id];
 
 if ($search) {
-    $where_conditions[] = "(t.title LIKE ? OR t.description LIKE ? OR t.ticket_number LIKE ? OR CONCAT(u.first_name, ' ', u.last_name) LIKE ?)";
+    $where_conditions[] = "(t.title LIKE ? OR t.description LIKE ? OR t.ticket_number LIKE ?)";
     $search_param = "%$search%";
-    $params = array_merge($params, [$search_param, $search_param, $search_param, $search_param]);
+    $params = array_merge($params, [$search_param, $search_param, $search_param]);
 }
 
 $where_clause = 'WHERE ' . implode(' AND ', $where_conditions);
 
 // Get report data
 try {
-    // Department statistics
+    // 1. Personal request overview (My Requests) - FIXED with COALESCE to prevent NULL
     $stmt = $pdo->prepare("
         SELECT 
-            COUNT(*) as total_tickets,
-            SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) as new_tickets,
-            SUM(CASE WHEN status IN ('new', 'pending') THEN 1 ELSE 0 END) as open_tickets,
-            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_tickets,
-            SUM(CASE WHEN status = 'assigned' THEN 1 ELSE 0 END) as assigned_tickets,
-            SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress_tickets,
-            SUM(CASE WHEN status = 'on_hold' THEN 1 ELSE 0 END) as on_hold_tickets,
-            SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) as resolved_tickets,
-            SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as closed_tickets,
-            SUM(CASE WHEN status = 'reopen' THEN 1 ELSE 0 END) as reopen_tickets,
-            SUM(CASE WHEN priority = 'emergency' THEN 1 ELSE 0 END) as emergency_tickets,
-            SUM(CASE WHEN priority = 'high' THEN 1 ELSE 0 END) as high_priority_tickets,
-            AVG(CASE WHEN resolved_at IS NOT NULL THEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) END) as avg_resolution_time
+            COUNT(t.id) as total_tickets,
+            COALESCE(SUM(CASE WHEN t.status IN ('new', 'pending', 'assigned', 'reopen') THEN 1 ELSE 0 END), 0) as open_tickets,
+            COALESCE(SUM(CASE WHEN t.status = 'in_progress' THEN 1 ELSE 0 END), 0) as in_progress_tickets,
+            COALESCE(SUM(CASE WHEN t.status IN ('resolved', 'closed') THEN 1 ELSE 0 END), 0) as resolved_tickets,
+            COALESCE(SUM(CASE WHEN t.priority = 'emergency' THEN 1 ELSE 0 END), 0) as emergency_tickets,
+            COALESCE(AVG(CASE WHEN t.resolved_at IS NOT NULL THEN TIMESTAMPDIFF(HOUR, t.created_at, t.resolved_at) END), 0) as avg_resolution_time
         FROM tickets t
-        LEFT JOIN users u ON t.requester_id = u.id
         $where_clause
     ");
     $stmt->execute($params);
     $overview = $stmt->fetch();
 
-    // Staff performance
-    $staff_params = [$date_from, $date_to, $department_id];
-    $staff_where = "WHERE DATE(t.created_at) BETWEEN ? AND ? AND t.department_id = ?";
-    if ($search) {
-        $staff_where .= " AND (t.title LIKE ? OR t.description LIKE ? OR t.ticket_number LIKE ?)";
-        $staff_params = array_merge($staff_params, [$search_param, $search_param, $search_param]);
-    }
-    
+    // 2. Performance Comparison: My Stats vs Department Average - FIXED with COALESCE
     $stmt = $pdo->prepare("
-        SELECT CONCAT(s.first_name, ' ', s.last_name) as staff_name,
-               s.id as staff_id,
-               COUNT(t.id) as ticket_count,
-               SUM(CASE WHEN t.status = 'resolved' THEN 1 ELSE 0 END) as resolved_count,
-               SUM(CASE WHEN t.status = 'open' THEN 1 ELSE 0 END) as open_count,
-               SUM(CASE WHEN t.status = 'in_progress' THEN 1 ELSE 0 END) as in_progress_count,
-               AVG(CASE WHEN t.resolved_at IS NOT NULL THEN TIMESTAMPDIFF(HOUR, t.created_at, t.resolved_at) END) as avg_resolution_time
-        FROM users s
-        LEFT JOIN tickets t ON s.id = t.assigned_to $staff_where
-        WHERE s.department_id = ? AND s.role = 'staff' AND s.is_active = 1
-        GROUP BY s.id, s.first_name, s.last_name
-        ORDER BY ticket_count DESC
-    ");
-    $staff_params[] = $department_id;
-    $stmt->execute($staff_params);
-    $staff_performance = $stmt->fetchAll();
-
-    // Recent tickets
-    $stmt = $pdo->prepare("
-        SELECT t.*, 
-               CONCAT(u.first_name, ' ', u.last_name) as requester_name,
-               CONCAT(a.first_name, ' ', a.last_name) as assigned_name
+        SELECT 
+            'My Performance' as category, 
+            COUNT(t.id) as ticket_count, 
+            COALESCE(SUM(CASE WHEN t.status IN ('resolved', 'closed') THEN 1 ELSE 0 END), 0) as resolved_count, 
+            COALESCE(AVG(CASE WHEN t.resolved_at IS NOT NULL THEN TIMESTAMPDIFF(HOUR, t.created_at, t.resolved_at) END), 0) as avg_resolution_time
         FROM tickets t
-        LEFT JOIN users u ON t.requester_id = u.id
-        LEFT JOIN users a ON t.assigned_to = a.id
-        $where_clause
-        ORDER BY t.created_at DESC
-        LIMIT 20
+        WHERE t.requester_id = ? AND DATE(t.created_at) BETWEEN ? AND ?
+        UNION ALL
+        SELECT 
+            'Department Average' as category, 
+            COUNT(t.id) as ticket_count, 
+            COALESCE(SUM(CASE WHEN t.status IN ('resolved', 'closed') THEN 1 ELSE 0 END), 0) as resolved_count, 
+            COALESCE(AVG(CASE WHEN t.resolved_at IS NOT NULL THEN TIMESTAMPDIFF(HOUR, t.created_at, t.resolved_at) END), 0) as avg_resolution_time
+        FROM tickets t
+        WHERE t.department_id = ? AND DATE(t.created_at) BETWEEN ? AND ?
     ");
-    $stmt->execute($params);
-    $recent_tickets = $stmt->fetchAll();
-
+    $stmt->execute([$user_id, $date_from, $date_to, $department_id, $date_from, $date_to]);
+    $performance_comparison = $stmt->fetchAll();
 } catch (PDOException $e) {
-    $overview = ['total_tickets' => 0, 'open_tickets' => 0, 'in_progress_tickets' => 0, 
-                'resolved_tickets' => 0, 'closed_tickets' => 0, 'emergency_tickets' => 0,
-                'high_priority_tickets' => 0, 'avg_resolution_time' => 0];
-    $staff_performance = [];
-    $recent_tickets = [];
-}
-
-// Get staff for filter
-$staff_members = [];
-try {
-    $stmt = $pdo->prepare("SELECT id, CONCAT(first_name, ' ', last_name) as name FROM users WHERE department_id = ? AND role = 'staff' AND is_active = 1 ORDER BY first_name, last_name");
-    $stmt->execute([$department_id]);
-    $staff_members = $stmt->fetchAll();
-} catch (PDOException $e) {
-    $staff_members = [];
+    $db_error = $e->getMessage();
+    $overview = ['total_tickets' => 0, 'open_tickets' => 0, 'in_progress_tickets' => 0, 'resolved_tickets' => 0, 'emergency_tickets' => 0, 'avg_resolution_time' => 0];
+    $performance_comparison = [];
 }
 
 // Get department name
-$department_name = '';
+$department_name = 'Department';
 try {
     $stmt = $pdo->prepare("SELECT name FROM departments WHERE id = ?");
     $stmt->execute([$department_id]);
     $dept = $stmt->fetch();
-    $department_name = $dept ? $dept['name'] : 'Department';
+    if ($dept) $department_name = $dept['name'];
 } catch (PDOException $e) {
-    $department_name = 'Department';
 }
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Department Reports - ServiceLink</title>
+    <title>My Reports - Admin</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="../assets/css/style.css" rel="stylesheet">
-</head>
-<body>
-    <!-- Top Navigation Bar -->
-    <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
-        <div class="container-fluid">
-            <a class="navbar-brand d-flex align-items-center" href="dashboard.php" style="font-weight: 700; font-size: 1.25rem; font-family: 'Inter', sans-serif; color: #101828;">
-                <i class="fas fa-cubes fa-lg me-2" style="color: #5a4ad1;"></i>
-                <span>ServiceLink</span>
-            </a>
-            
-            <!-- Mobile Menu Toggle Button -->
-            <button class="mobile-menu-toggle d-md-none" onclick="toggleSidebar()">
-                <i class="fas fa-bars"></i>
-            </button>
-            
-            <!-- Desktop User Dropdown -->
-            <div class="navbar-nav ms-auto d-none d-md-flex">
-                <div class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle d-flex align-items-center text-dark" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="fas fa-user-circle me-2 fs-5 text-success"></i>
-                        <span><?php echo htmlspecialchars($_SESSION['user_name']); ?></span>
-                    </a>
-                    <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="userDropdown">
-                        <li>
-                            <a class="dropdown-item" href="../profile.php">
-                                <i class="fas fa-user me-2 text-success"></i>
-                                Profile
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item" href="../settings.php">
-                                <i class="fas fa-cog me-2 text-success"></i>
-                                Settings
-                            </a>
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <a class="dropdown-item text-danger" href="../logout.php">
-                                <i class="fas fa-sign-out-alt me-2"></i>
-                                Logout
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </nav>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sidebar-width: 260px;
+            --navbar-height: 70px;
+            --primary-color: #5a4ad1;
+            --bg-color: #f4f7fa;
+        }
 
-    <!-- Sidebar Overlay for Mobile -->
-    <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
-    
+        html,
+        body {
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-color);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .navbar {
+            height: var(--navbar-height);
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            z-index: 1030;
+            background: rgba(255, 255, 255, 0.95) !important;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .dashboard-content {
+            margin-top: var(--navbar-height);
+            margin-left: var(--sidebar-width);
+            padding: 1.25rem 1.5rem;
+            height: calc(100vh - var(--navbar-height));
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: margin-left 0.3s ease;
+        }
+
+        .scrollable-wrapper {
+            flex-grow: 1;
+            overflow-y: auto;
+            min-height: 0;
+            padding-right: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.1);
+            border-radius: 10px;
+        }
+
+        .card {
+            border-radius: 0.75rem;
+            border: none;
+            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.04);
+        }
+
+        .table-custom th {
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.5px;
+            color: #6c757d;
+            border-bottom: 2px solid #f0f2f5;
+            background-color: #f8f9fa;
+        }
+
+        .table-custom td {
+            vertical-align: middle;
+            border-bottom: 1px solid #f0f2f5;
+            font-size: 0.875rem;
+        }
+
+        .stat-box {
+            background: #fff;
+            border-radius: 0.75rem;
+            padding: 1rem;
+            text-align: center;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .form-control {
+            border-radius: 0.5rem;
+            border: 1px solid #dee2e6;
+            font-size: 0.875rem;
+            padding: 0.5rem 0.75rem;
+        }
+
+        @media (max-width: 991.98px) {
+            .dashboard-content {
+                margin-left: 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <?php include '../includes/top_nav.php'; ?>
     <div class="container-fluid p-0">
-        <!-- Sidebar -->
         <?php include '../includes/sidebar.php'; ?>
-        
-        <!-- Main Content -->
         <main class="dashboard-content">
-            <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-                <h1 class="h2">
-                    <i class="fas fa-chart-bar text-success me-2"></i>
-                    <?php echo htmlspecialchars($department_name); ?> Reports
+            <!-- Header -->
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-shrink-0">
+                <h1 class="h4 fw-bold text-dark mb-0 d-flex align-items-center">
+                    <i class="fas fa-chart-bar text-success me-2"></i> My Reports
                 </h1>
-                <div class="btn-toolbar mb-2 mb-md-0">
-                    <button type="button" class="btn btn-success" onclick="exportReport()">
-                        <i class="fas fa-download me-1"></i>
-                        Export Report
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-success rounded-3 shadow-sm d-flex align-items-center fw-medium px-3" onclick="exportReport('excel')">
+                        <i class="fas fa-file-excel me-2"></i> Export Excel
+                    </button>
+                    <button type="button" class="btn btn-sm btn-danger rounded-3 shadow-sm d-flex align-items-center fw-medium px-3" onclick="exportReport('pdf')">
+                        <i class="fas fa-file-pdf me-2"></i> Export PDF
                     </button>
                 </div>
             </div>
 
-            <!-- Search and Filters -->
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-body">
-                    <form method="GET" class="row g-3">
-                        <div class="col-md-2">
-                            <label for="search" class="form-label">Search</label>
-                            <input type="text" class="form-control" id="search" name="search" 
-                                   placeholder="Ticket number, title, or requester..." 
-                                   value="<?php echo htmlspecialchars($search); ?>">
+            <?php if (isset($db_error)): ?>
+                <div class="alert alert-danger shadow-sm border-0 rounded-3 mb-3 flex-shrink-0">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <strong>Database Error:</strong> <?php echo htmlspecialchars($db_error); ?>
+                </div>
+            <?php endif; ?>
+
+            <!-- Smart Filter -->
+            <div class="card border-0 shadow-sm mb-3 flex-shrink-0">
+                <div class="card-body p-3">
+                    <form method="GET" class="row g-2 align-items-center">
+                        <div class="col-md-11">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-search"></i></span>
+                                <input type="text" class="form-control border-start-0 ps-0" id="q" name="q"
+                                    value="<?php echo htmlspecialchars($q); ?>"
+                                    placeholder="Filter my requests by title, ticket #, or date (YYYY, YYYY-MM, or YYYY-MM-DD)...">
+                                <button class="btn btn-success px-4 fw-medium" type="submit">Update Report</button>
+                            </div>
                         </div>
-                        
-                        <div class="col-md-2">
-                            <label for="date_from" class="form-label">From Date</label>
-                            <input type="date" class="form-control" id="date_from" name="date_from" 
-                                   value="<?php echo htmlspecialchars($date_from); ?>">
-                        </div>
-                        
-                        <div class="col-md-2">
-                            <label for="date_to" class="form-label">To Date</label>
-                            <input type="date" class="form-control" id="date_to" name="date_to" 
-                                   value="<?php echo htmlspecialchars($date_to); ?>">
-                        </div>
-                        
-                        <div class="col-md-2">
-                            <label for="assigned" class="form-label">Assigned To</label>
-                            <select class="form-select" id="assigned" name="assigned">
-                                <option value="">All Staff</option>
-                                <?php foreach ($staff_members as $staff): ?>
-                                    <option value="<?php echo $staff['id']; ?>" 
-                                            <?php echo ($assigned_filter == $staff['id']) ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars($staff['name']); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        
-                        <div class="col-md-1">
-                            <label for="status" class="form-label">Status</label>
-                            <select class="form-select" id="status" name="status">
-                                <option value="">All Status</option>
-                                <option value="open" <?php echo ($status_filter == 'open') ? 'selected' : ''; ?>>Open</option>
-                                <option value="in_progress" <?php echo ($status_filter == 'in_progress') ? 'selected' : ''; ?>>In Progress</option>
-                                <option value="resolved" <?php echo ($status_filter == 'resolved') ? 'selected' : ''; ?>>Resolved</option>
-                                <option value="closed" <?php echo ($status_filter == 'closed') ? 'selected' : ''; ?>>Closed</option>
-                            </select>
-                        </div>
-                        
-                        <div class="col-md-2">
-                            <label for="priority" class="form-label">Priority</label>
-                            <select class="form-select" id="priority" name="priority">
-                                <option value="">All Priority</option>
-                                <option value="low" <?php echo ($priority_filter == 'low') ? 'selected' : ''; ?>>Low</option>
-                                <option value="medium" <?php echo ($priority_filter == 'medium') ? 'selected' : ''; ?>>Medium</option>
-                                <option value="high" <?php echo ($priority_filter == 'high') ? 'selected' : ''; ?>>High</option>
-                                <option value="emergency" <?php echo ($priority_filter == 'emergency') ? 'selected' : ''; ?>>Emergency</option>
-                            </select>
-                        </div>
-                        
-                        <div class="col-md-1 d-flex align-items-end">
-                            <button type="submit" class="btn btn-success w-100">
-                                <i class="fas fa-search"></i>
-                            </button>
+                        <div class="col-md-1 d-flex">
+                            <a href="reports.php" class="btn btn-sm btn-light border w-100 rounded-3 text-secondary d-flex align-items-center justify-content-center" title="Reset" style="height: 31px;">
+                                <i class="fas fa-times"></i>
+                            </a>
                         </div>
                     </form>
                 </div>
             </div>
 
-            <!-- Department Overview -->
-            <div class="row mb-4">
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white border-0">
-                            <h5 class="card-title mb-0">
-                                <i class="fas fa-chart-line text-success me-2"></i>
-                                Department Overview
-                            </h5>
+            <div class="scrollable-wrapper custom-scrollbar pb-3">
+                <!-- Summary Stats -->
+                <div class="row g-3 mb-4">
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <div class="stat-box bg-primary bg-opacity-10 border-primary border-opacity-25">
+                            <div class="h4 fw-bold text-primary mb-0"><?php echo number_format($overview['total_tickets'] ?? 0); ?></div>
+                            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.65rem;">My Total</div>
                         </div>
-                        <div class="card-body">
-                            <div class="row">
-                                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                                    <div class="text-center">
-                                        <div class="h3 text-primary mb-1">
-                                            <?php echo number_format($overview['total_tickets']); ?>
-                                        </div>
-                                        <div class="small text-muted">Total Tickets</div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                                    <div class="text-center">
-                                        <div class="h3 text-warning mb-1">
-                                            <?php echo number_format($overview['open_tickets']); ?>
-                                        </div>
-                                        <div class="small text-muted">Open</div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                                    <div class="text-center">
-                                        <div class="h3 text-info mb-1">
-                                            <?php echo number_format($overview['in_progress_tickets']); ?>
-                                        </div>
-                                        <div class="small text-muted">In Progress</div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                                    <div class="text-center">
-                                        <div class="h3 text-success mb-1">
-                                            <?php echo number_format($overview['resolved_tickets']); ?>
-                                        </div>
-                                        <div class="small text-muted">Resolved</div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                                    <div class="text-center">
-                                        <div class="h3 text-danger mb-1">
-                                            <?php echo number_format($overview['emergency_tickets']); ?>
-                                        </div>
-                                        <div class="small text-muted">Emergency</div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
-                                    <div class="text-center">
-                                        <div class="h3 text-secondary mb-1">
-                                            <?php echo round($overview['avg_resolution_time'], 1); ?>h
-                                        </div>
-                                        <div class="small text-muted">Avg Resolution</div>
-                                    </div>
+                    </div>
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <div class="stat-box bg-warning bg-opacity-10 border-warning border-opacity-25">
+                            <div class="h4 fw-bold text-warning mb-0"><?php echo number_format($overview['open_tickets'] ?? 0); ?></div>
+                            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.65rem;">My Open</div>
+                        </div>
+                    </div>
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <div class="stat-box bg-info bg-opacity-10 border-info border-opacity-25">
+                            <div class="h4 fw-bold text-info mb-0"><?php echo number_format($overview['in_progress_tickets'] ?? 0); ?></div>
+                            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.65rem;">Processing</div>
+                        </div>
+                    </div>
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <div class="stat-box bg-success bg-opacity-10 border-success border-opacity-25">
+                            <div class="h4 fw-bold text-success mb-0"><?php echo number_format($overview['resolved_tickets'] ?? 0); ?></div>
+                            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.65rem;">Solved</div>
+                        </div>
+                    </div>
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <div class="stat-box bg-danger bg-opacity-10 border-danger border-opacity-25">
+                            <div class="h4 fw-bold text-danger mb-0"><?php echo number_format($overview['emergency_tickets'] ?? 0); ?></div>
+                            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.65rem;">Emergency</div>
+                        </div>
+                    </div>
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <div class="stat-box bg-secondary bg-opacity-10 border-secondary border-opacity-25">
+                            <div class="h4 fw-bold text-secondary mb-0"><?php echo round($overview['avg_resolution_time'] ?? 0, 1); ?>h</div>
+                            <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.65rem;">Avg Wait</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <!-- Performance Comparison -->
+                    <div class="col-lg-6">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-white pt-3 pb-2 px-4">
+                                <h6 class="fw-bold mb-0 text-dark"><i class="fas fa-trophy text-warning me-2"></i>My Resolution vs. Dept</h6>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive px-4 pb-3">
+                                    <table class="table table-custom mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th>Context</th>
+                                                <th>Total</th>
+                                                <th>Solved</th>
+                                                <th>Rate</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php foreach ($performance_comparison as $perf): ?>
+                                                <tr>
+                                                    <td class="fw-medium text-dark"><?php echo $perf['category']; ?></td>
+                                                    <td><?php echo $perf['ticket_count']; ?></td>
+                                                    <td><?php echo $perf['resolved_count']; ?></td>
+                                                    <td>
+                                                        <?php $rate = $perf['ticket_count'] > 0 ? round(($perf['resolved_count'] / $perf['ticket_count']) * 100, 1) : 0; ?>
+                                                        <span class="badge bg-<?php echo $rate >= 70 ? 'success' : 'warning'; ?> rounded-pill"><?php echo $rate; ?>%</span>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                            <?php if (empty($performance_comparison)): ?>
+                                                <tr>
+                                                    <td colspan="4" class="text-center text-muted small py-4">No performance data found for this period.</td>
+                                                </tr>
+                                            <?php endif; ?>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </div>
-
-            <!-- Staff Performance -->
-            <div class="row mb-4">
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white border-0">
-                            <h5 class="card-title mb-0">
-                                <i class="fas fa-users text-success me-2"></i>
-                                Staff Performance
-                            </h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-hover">
-                                    <thead>
-                                        <tr>
-                                            <th>Staff Member</th>
-                                            <th>Total Assigned</th>
-                                            <th>Open</th>
-                                            <th>In Progress</th>
-                                            <th>Resolved</th>
-                                            <th>Resolution Rate</th>
-                                            <th>Avg Resolution Time</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <?php if (empty($staff_performance)): ?>
-                                            <tr>
-                                                <td colspan="7" class="text-center py-4">
-                                                    <i class="fas fa-users fa-3x text-muted mb-3"></i>
-                                                    <p class="text-muted">No staff performance data available</p>
-                                                </td>
-                                            </tr>
-                                        <?php else: ?>
-                                            <?php foreach ($staff_performance as $staff): ?>
-                                                <tr>
-                                                    <td><?php echo htmlspecialchars($staff['staff_name']); ?></td>
-                                                    <td><?php echo $staff['ticket_count']; ?></td>
-                                                    <td>
-                                                        <span class="badge bg-warning"><?php echo $staff['open_count']; ?></span>
-                                                    </td>
-                                                    <td>
-                                                        <span class="badge bg-info"><?php echo $staff['in_progress_count']; ?></span>
-                                                    </td>
-                                                    <td>
-                                                        <span class="badge bg-success"><?php echo $staff['resolved_count']; ?></span>
-                                                    </td>
-                                                    <td>
-                                                        <?php 
-                                                        $rate = $staff['ticket_count'] > 0 ? 
-                                                               round(($staff['resolved_count'] / $staff['ticket_count']) * 100, 1) : 0;
-                                                        $color = $rate >= 80 ? 'success' : ($rate >= 60 ? 'warning' : 'danger');
-                                                        ?>
-                                                        <span class="badge bg-<?php echo $color; ?>"><?php echo $rate; ?>%</span>
-                                                    </td>
-                                                    <td><?php echo round($staff['avg_resolution_time'], 1); ?>h</td>
-                                                </tr>
-                                            <?php endforeach; ?>
-                                        <?php endif; ?>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Recent Tickets -->
-            <div class="row">
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white border-0">
-                            <h5 class="card-title mb-0">
-                                <i class="fas fa-clock text-success me-2"></i>
-                                Recent Department Tickets
-                            </h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-hover">
-                                    <thead>
-                                        <tr>
-                                            <th>Ticket #</th>
-                                            <th>Title</th>
-                                            <th>Requester</th>
-                                            <th>Assigned To</th>
-                                            <th>Status</th>
-                                            <th>Priority</th>
-                                            <th>Created</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <?php if (empty($recent_tickets)): ?>
-                                            <tr>
-                                                <td colspan="7" class="text-center py-4">
-                                                    <i class="fas fa-ticket-alt fa-3x text-muted mb-3"></i>
-                                                    <p class="text-muted">No tickets found</p>
-                                                </td>
-                                            </tr>
-                                        <?php else: ?>
-                                            <?php foreach ($recent_tickets as $ticket): ?>
-                                                <tr>
-                                                    <td>
-                                                        <a href="view.php?id=<?php echo $ticket['id']; ?>" class="text-decoration-none">
-                                                            <?php echo htmlspecialchars($ticket['ticket_number']); ?>
-                                                        </a>
-                                                    </td>
-                                                    <td><?php echo htmlspecialchars($ticket['title']); ?></td>
-                                                    <td><?php echo htmlspecialchars($ticket['requester_name']); ?></td>
-                                                    <td><?php echo htmlspecialchars($ticket['assigned_name'] ?: 'Unassigned'); ?></td>
-                                                    <td>
-                                                        <span class="badge bg-<?php echo getStatusColor($ticket['status']); ?>">
-                                                            <?php echo ucfirst(str_replace('_', ' ', $ticket['status'])); ?>
-                                                        </span>
-                                                    </td>
-                                                    <td>
-                                                        <span class="badge bg-<?php echo getPriorityColor($ticket['priority']); ?>">
-                                                            <?php echo ucfirst($ticket['priority']); ?>
-                                                        </span>
-                                                    </td>
-                                                    <td><?php echo timeAgo($ticket['created_at']); ?></td>
-                                                </tr>
-                                            <?php endforeach; ?>
-                                        <?php endif; ?>
-                                    </tbody>
-                                </table>
+                    <!-- Quick Info -->
+                    <div class="col-lg-6">
+                        <div class="card border-0 bg-primary bg-opacity-10 h-100">
+                            <div class="card-body d-flex flex-column justify-content-center p-4">
+                                <h6 class="fw-bold text-primary mb-2">Report Context</h6>
+                                <p class="text-primary small mb-0 opacity-75">
+                                    This report provides a detailed overview of service requests submitted by you personally.
+                                    It evaluates the response time of technical staff assigned to your tickets and tracks your overall request volume within <strong><?php echo htmlspecialchars($department_name); ?></strong>.
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -485,22 +368,27 @@ try {
             </div>
         </main>
     </div>
-
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        function toggleSidebar() {
-            const sidebar = document.querySelector('.dashboard-sidebar');
-            const overlay = document.querySelector('.sidebar-overlay');
-            
-            sidebar.classList.toggle('show');
-            overlay.classList.toggle('show');
-        }
+        document.addEventListener('DOMContentLoaded', function() {
+            // Layout maintenance
+            document.body.style.overflow = 'hidden';
+            document.documentElement.style.overflow = 'hidden';
 
-        function exportReport() {
+            // Smooth page transition effect
+            document.body.style.opacity = '0';
+            document.body.style.transition = 'opacity 0.3s ease-in-out';
+            setTimeout(function() {
+                document.body.style.opacity = '1';
+            }, 50);
+        });
+
+        function exportReport(type) {
             const params = new URLSearchParams(window.location.search);
-            params.set('export', 'true');
-            window.open('?' + params.toString(), '_blank');
+            params.set('export', type);
+            window.open('export.php?' + params.toString(), '_blank');
         }
     </script>
 </body>
+
 </html>

@@ -12,66 +12,55 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'staff') {
 $user_id = $_SESSION['user_id'];
 
 // Handle mark as read
-if (isset($_POST['mark_read']) && isset($_POST['notification_id'])) {
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['mark_read']) && isset($_POST['notification_id'])) {
     try {
         $stmt = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = NOW() WHERE id = ? AND user_id = ?");
         $stmt->execute([$_POST['notification_id'], $user_id]);
+        // Stay on page to show updated list
     } catch (PDOException $e) {
         // Handle error silently
     }
 }
 
 // Handle mark all as read
-if (isset($_POST['mark_all_read'])) {
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['mark_all_read'])) {
     try {
         $stmt = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = NOW() WHERE user_id = ? AND is_read = 0");
         $stmt->execute([$user_id]);
+        // Stay on page to show updated list
     } catch (PDOException $e) {
         // Handle error silently
     }
 }
 
-// Get notifications
+// Get notifications - Filtered strictly by the logged-in user's ID AND only for tickets they requested
 $notifications = [];
 try {
     $stmt = $pdo->prepare("
         SELECT n.*, t.ticket_number 
         FROM notifications n 
-        LEFT JOIN tickets t ON n.ticket_id = t.id 
-        WHERE n.user_id = ? 
+        JOIN tickets t ON n.ticket_id = t.id 
+        WHERE n.user_id = ? AND t.requester_id = ?
         ORDER BY n.created_at DESC 
         LIMIT 50
     ");
-    $stmt->execute([$user_id]);
+    $stmt->execute([$user_id, $user_id]);
     $notifications = $stmt->fetchAll();
 } catch (PDOException $e) {
-    // Create notifications table if it doesn't exist
-    try {
-        $pdo->exec("
-            CREATE TABLE IF NOT EXISTS notifications (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                ticket_id INT NULL,
-                title VARCHAR(255) NOT NULL,
-                message TEXT NOT NULL,
-                type ENUM('info', 'success', 'warning', 'error') DEFAULT 'info',
-                is_read BOOLEAN DEFAULT FALSE,
-                read_at TIMESTAMP NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE SET NULL
-            )
-        ");
-    } catch (PDOException $e2) {
-        // Handle error
-    }
+    // Basic recovery if table issues occur (logic from your snippet)
+    $notifications = [];
 }
 
-// Get unread count
+// Get unread count for the logged-in user's own requests
 $unread_count = 0;
 try {
-    $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND is_read = 0");
-    $stmt->execute([$user_id]);
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*) as count 
+        FROM notifications n
+        JOIN tickets t ON n.ticket_id = t.id
+        WHERE n.user_id = ? AND n.is_read = 0 AND t.requester_id = ?
+    ");
+    $stmt->execute([$user_id, $user_id]);
     $unread_count = $stmt->fetch()['count'];
 } catch (PDOException $e) {
     $unread_count = 0;
@@ -79,152 +68,221 @@ try {
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Notifications - ServiceLink Staff</title>
+    <title>Notifications - ServiceLink</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="../assets/css/style.css" rel="stylesheet">
-</head>
-<body>
-    <!-- Top Navigation Bar -->
-    <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
-        <div class="container-fluid">
-            <a class="navbar-brand d-flex align-items-center" href="dashboard.php" style="font-weight: 700; font-size: 1.25rem; font-family: 'Inter', sans-serif; color: #101828;">
-                <i class="fas fa-cubes fa-lg me-2" style="color: #5a4ad1;"></i>
-                <span>ServiceLink</span>
-            </a>
-            
-            <!-- Mobile Menu Toggle Button -->
-            <button class="mobile-menu-toggle d-md-none" onclick="toggleSidebar()">
-                <i class="fas fa-bars"></i>
-            </button>
-            
-            <!-- Desktop User Dropdown -->
-            <div class="navbar-nav ms-auto d-none d-md-flex">
-                <div class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle d-flex align-items-center text-dark" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="fas fa-user-circle me-2 fs-5 text-success"></i>
-                        <span><?php echo htmlspecialchars($_SESSION['user_name']); ?></span>
-                    </a>
-                    <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="userDropdown">
-                        <li>
-                            <a class="dropdown-item" href="profile.php">
-                                <i class="fas fa-user me-2 text-success"></i>
-                                Profile
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item" href="settings.php">
-                                <i class="fas fa-cog me-2 text-success"></i>
-                                Settings
-                            </a>
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <a class="dropdown-item text-danger" href="../logout.php">
-                                <i class="fas fa-sign-out-alt me-2"></i>
-                                Logout
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </nav>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-    <!-- Sidebar Overlay for Mobile -->
-    <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
-    
+    <style>
+        :root {
+            --sidebar-width: 260px;
+            --navbar-height: 70px;
+            --primary-color: #5a4ad1;
+            --bg-color: #f4f7fa;
+        }
+
+        html,
+        body {
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-color);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .navbar {
+            height: var(--navbar-height);
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            z-index: 1030;
+            background: rgba(255, 255, 255, 0.95) !important;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .dashboard-content {
+            margin-top: var(--navbar-height);
+            margin-left: var(--sidebar-width);
+            padding: 1.25rem 1.5rem;
+            transition: margin-left 0.3s ease;
+            height: calc(100vh - var(--navbar-height));
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        @media (max-width: 991.98px) {
+            .dashboard-content {
+                margin-left: 0;
+                padding: 1rem;
+            }
+        }
+
+        .scrollable-wrapper {
+            flex-grow: 1;
+            overflow-y: auto;
+            min-height: 0;
+            padding-right: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.1);
+            border-radius: 10px;
+        }
+
+        .card {
+            border-radius: 0.75rem;
+            border: none;
+            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.04);
+        }
+
+        .notification-card {
+            border-left: 4px solid transparent;
+            transition: all 0.2s ease;
+            background-color: #fff;
+        }
+
+        .notification-card.unread {
+            border-left-color: var(--primary-color);
+            background-color: #ffffff;
+            box-shadow: 0 4px 12px rgba(90, 74, 209, 0.05);
+        }
+
+        .notification-card.read {
+            opacity: 0.8;
+            background-color: rgba(255, 255, 255, 0.6);
+        }
+
+        .icon-box {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+
+<body>
+    <?php include 'includes/top_nav.php'; ?>
+
     <div class="container-fluid p-0">
-        <!-- Sidebar -->
-        <?php include '../includes/sidebar.php'; ?>
-        
-        <!-- Main Content -->
+        <?php include 'includes/sidebar.php'; ?>
+
         <main class="dashboard-content">
-            <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-                <h1 class="h2">
+            <!-- Header (Fixed) -->
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-shrink-0">
+                <h1 class="h4 fw-bold text-dark mb-0 d-flex align-items-center">
                     <i class="fas fa-bell text-success me-2"></i>
-                    Notifications
+                    Personal Alerts
                     <?php if ($unread_count > 0): ?>
-                        <span class="badge bg-danger ms-2"><?php echo $unread_count; ?></span>
+                        <span class="badge bg-danger rounded-pill ms-2" style="font-size: 0.7rem;"><?php echo $unread_count; ?> New</span>
                     <?php endif; ?>
                 </h1>
-                <div class="btn-toolbar mb-2 mb-md-0">
+                <div class="d-flex gap-2">
                     <?php if ($unread_count > 0): ?>
                         <form method="POST" class="d-inline">
-                            <button type="submit" name="mark_all_read" class="btn btn-outline-success">
-                                <i class="fas fa-check-double me-1"></i>
-                                Mark All Read
+                            <button type="submit" name="mark_all_read" class="btn btn-sm btn-success rounded-3 shadow-sm fw-medium px-3">
+                                <i class="fas fa-check-double me-1"></i> Mark All as Read
                             </button>
                         </form>
                     <?php endif; ?>
                 </div>
             </div>
 
-            <?php if (empty($notifications)): ?>
-                <div class="text-center py-5">
-                    <i class="fas fa-bell-slash fa-4x text-muted mb-4"></i>
-                    <h4 class="text-muted">No Notifications</h4>
-                    <p class="text-muted">You don't have any notifications yet. We'll notify you when tickets are assigned to you or require your attention.</p>
-                </div>
-            <?php else: ?>
-                <div class="row">
-                    <div class="col-12">
+            <!-- Scrollable Area -->
+            <div class="scrollable-wrapper custom-scrollbar pb-3">
+                <?php if (empty($notifications)): ?>
+                    <div class="text-center py-5 bg-white rounded-4 shadow-sm">
+                        <div class="bg-light rounded-circle d-inline-flex align-items-center justify-content-center mb-4" style="width: 80px; height: 80px;">
+                            <i class="fas fa-bell-slash fa-2x text-muted opacity-25"></i>
+                        </div>
+                        <h5 class="text-dark fw-bold">No Alerts</h5>
+                        <p class="text-muted small px-5">You don't have any notifications regarding your service requests at the moment.</p>
+                        <a href="dashboard.php" class="btn btn-primary btn-sm rounded-pill px-4 mt-2">Dashboard</a>
+                    </div>
+                <?php else: ?>
+                    <div class="notification-list">
                         <?php foreach ($notifications as $notification): ?>
-                            <div class="card mb-3 <?php echo !$notification['is_read'] ? 'border-success' : ''; ?>">
-                                <div class="card-body">
-                                    <div class="d-flex justify-content-between align-items-start">
+                            <?php
+                            $is_unread = !$notification['is_read'];
+                            $type_class = 'info';
+                            $icon_class = 'info-circle';
+
+                            switch ($notification['type']) {
+                                case 'success':
+                                case 'ticket_resolved':
+                                    $type_class = 'success';
+                                    $icon_class = 'check-circle';
+                                    break;
+                                case 'warning':
+                                    $type_class = 'warning';
+                                    $icon_class = 'exclamation-triangle';
+                                    break;
+                                case 'error':
+                                    $type_class = 'danger';
+                                    $icon_class = 'times-circle';
+                                    break;
+                            }
+                            ?>
+                            <div class="card mb-3 notification-card <?php echo $is_unread ? 'unread' : 'read'; ?>">
+                                <div class="card-body p-3">
+                                    <div class="d-flex align-items-start gap-3">
+                                        <div class="icon-box bg-<?php echo $type_class; ?> bg-opacity-10 text-<?php echo $type_class; ?>">
+                                            <i class="fas fa-<?php echo $icon_class; ?>"></i>
+                                        </div>
+
                                         <div class="flex-grow-1">
-                                            <div class="d-flex align-items-center mb-2">
-                                                <i class="fas fa-<?php 
-                                                    switch($notification['type']) {
-                                                        case 'success': echo 'check-circle text-success';
-                                                            break;
-                                                        case 'warning': echo 'exclamation-triangle text-warning';
-                                                            break;
-                                                        case 'error': echo 'times-circle text-danger';
-                                                            break;
-                                                        default: echo 'info-circle text-info';
-                                                    }
-                                                ?> me-2"></i>
-                                                <h6 class="mb-0 <?php echo !$notification['is_read'] ? 'fw-bold' : ''; ?>">
+                                            <div class="d-flex justify-content-between align-items-start mb-1">
+                                                <h6 class="mb-0 <?php echo $is_unread ? 'fw-bold text-dark' : 'text-secondary'; ?>" style="font-size: 0.9rem;">
                                                     <?php echo htmlspecialchars($notification['title']); ?>
                                                 </h6>
-                                                <?php if (!$notification['is_read']): ?>
-                                                    <span class="badge bg-success ms-2">New</span>
-                                                <?php endif; ?>
+                                                <small class="text-muted" style="font-size: 0.65rem;">
+                                                    <?php echo timeAgo($notification['created_at']); ?>
+                                                </small>
                                             </div>
-                                            
-                                            <p class="mb-2 <?php echo !$notification['is_read'] ? 'fw-bold' : 'text-muted'; ?>">
+
+                                            <p class="mb-2 <?php echo $is_unread ? 'text-dark' : 'text-muted'; ?>" style="font-size: 0.8rem; line-height: 1.4;">
                                                 <?php echo htmlspecialchars($notification['message']); ?>
                                             </p>
-                                            
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <small class="text-muted">
-                                                    <i class="fas fa-clock me-1"></i>
-                                                    <?php echo timeAgo($notification['created_at']); ?>
-                                                    <?php if ($notification['ticket_number']): ?>
-                                                        | <i class="fas fa-ticket-alt me-1"></i>
-                                                        Ticket #<?php echo htmlspecialchars($notification['ticket_number']); ?>
-                                                    <?php endif; ?>
-                                                </small>
-                                                
+
+                                            <div class="d-flex align-items-center justify-content-between mt-2">
                                                 <div>
+                                                    <?php if ($notification['ticket_number']): ?>
+                                                        <span class="badge bg-light text-secondary border small fw-normal" style="font-size: 0.7rem;">
+                                                            #<?php echo htmlspecialchars($notification['ticket_number']); ?>
+                                                        </span>
+                                                    <?php endif; ?>
+                                                </div>
+
+                                                <div class="d-flex gap-2">
                                                     <?php if ($notification['ticket_id']): ?>
-                                                        <a href="tickets.php?id=<?php echo $notification['ticket_id']; ?>" 
-                                                           class="btn btn-sm btn-outline-success me-2">
-                                                            <i class="fas fa-eye"></i>
-                                                            View Ticket
+                                                        <a href="view.php?id=<?php echo $notification['ticket_id']; ?>"
+                                                            class="btn btn-sm btn-light text-primary border rounded-pill px-3 fw-medium" style="font-size: 0.7rem;">
+                                                            View Request
                                                         </a>
                                                     <?php endif; ?>
-                                                    
-                                                    <?php if (!$notification['is_read']): ?>
+
+                                                    <?php if ($is_unread): ?>
                                                         <form method="POST" class="d-inline">
                                                             <input type="hidden" name="notification_id" value="<?php echo $notification['id']; ?>">
-                                                            <button type="submit" name="mark_read" class="btn btn-sm btn-outline-secondary">
-                                                                <i class="fas fa-check"></i>
+                                                            <button type="submit" name="mark_read" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-medium" style="font-size: 0.7rem;">
                                                                 Mark Read
                                                             </button>
                                                         </form>
@@ -237,11 +295,17 @@ try {
                             </div>
                         <?php endforeach; ?>
                     </div>
-                </div>
-            <?php endif; ?>
+                <?php endif; ?>
+            </div>
         </main>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            document.body.style.opacity = '1';
+        });
+    </script>
 </body>
+
 </html>

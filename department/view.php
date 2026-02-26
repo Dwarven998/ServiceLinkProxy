@@ -33,7 +33,7 @@ try {
                staff.email as assigned_staff_email
         FROM tickets t 
         LEFT JOIN service_categories sc ON t.category_id = sc.id
-        LEFT JOIN service_categories ssc ON t.subcategory_id = ssc.id
+        LEFT JOIN service_subcategories ssc ON t.subcategory_id = ssc.id
         LEFT JOIN departments d ON t.department_id = d.id
         LEFT JOIN locations l ON t.location_id = l.id
         LEFT JOIN campuses c ON l.campus_id = c.id
@@ -43,7 +43,7 @@ try {
     ");
     $stmt->execute([$ticket_id, $department_id]);
     $ticket = $stmt->fetch();
-    
+
     if (!$ticket) {
         header('Location: tickets.php');
         exit;
@@ -53,22 +53,7 @@ try {
     exit;
 }
 
-// Get staff members from this department for assignment
-$staff_members = [];
-try {
-    $stmt = $pdo->prepare("
-        SELECT id, CONCAT(first_name, ' ', last_name) as name, email
-        FROM users 
-        WHERE department_id = ? AND role = 'staff' AND is_active = 1
-        ORDER BY first_name, last_name
-    ");
-    $stmt->execute([$department_id]);
-    $staff_members = $stmt->fetchAll();
-} catch (PDOException $e) {
-    $staff_members = [];
-}
-
-// Get ticket attachments (initial submission from requester)
+// Get ticket attachments
 $attachments = [];
 try {
     $stmt = $pdo->prepare("
@@ -84,7 +69,6 @@ try {
     $attachments = [];
 }
 
-// Get ALL proof of work attachments (uploaded by staff/dept admin) - visible to everyone
 $proof_attachments = [];
 try {
     $stmt = $pdo->prepare("
@@ -120,17 +104,11 @@ try {
 // Handle comment submission
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['comment'])) {
     $comment = trim($_POST['comment']);
-    $is_internal = isset($_POST['is_internal']) && in_array($user_role, ['admin', 'department_admin', 'staff']) ? 1 : 0;
-    
+    $is_internal = isset($_POST['is_internal']) ? 1 : 0;
     if (!empty($comment)) {
         try {
-            $stmt = $pdo->prepare("
-                INSERT INTO ticket_comments (ticket_id, user_id, comment, is_internal, created_at) 
-                VALUES (?, ?, ?, ?, NOW())
-            ");
+            $stmt = $pdo->prepare("INSERT INTO ticket_comments (ticket_id, user_id, comment, is_internal, created_at) VALUES (?, ?, ?, ?, NOW())");
             $stmt->execute([$ticket_id, $user_id, $comment, $is_internal]);
-            
-            // Redirect to prevent form resubmission
             header("Location: view.php?id=$ticket_id");
             exit;
         } catch (PDOException $e) {
@@ -139,587 +117,342 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['comment'])) {
     }
 }
 
-// Handle status update
+// Handle status update (Removed manual assignment logic)
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_status'])) {
     $new_status = $_POST['status'];
     $notes = trim($_POST['notes'] ?? '');
-    $assigned_to = $_POST['assigned_to'] ?? null;
     $new_priority = $_POST['priority'] ?? $ticket['priority'];
-    $changed_by = $user_id;
-    
-    // Department admin can only update to administrative statuses
-    $allowed_statuses = ['new', 'pending', 'assigned', 'on_hold', 'reopen'];
-    if (!in_array($new_status, $allowed_statuses)) {
-        $error = "Department admins can only update to: New, Pending, Assigned, On Hold, or Reopen status.";
-    } else {
-        // Validate assigned_to is from this department
-        if ($assigned_to && !empty($assigned_to)) {
-            try {
-                $stmt = $pdo->prepare("SELECT id FROM users WHERE id = ? AND department_id = ? AND role = 'staff' AND is_active = 1");
-                $stmt->execute([$assigned_to, $department_id]);
-                if (!$stmt->fetch()) {
-                    $assigned_to = null; // Invalid staff, set to null
-                }
-            } catch (PDOException $e) {
-                $assigned_to = null;
-            }
-        } else {
-            $assigned_to = null;
-        }
-        
-        try {
-            $stmt = $pdo->prepare("
-                UPDATE tickets 
-                SET status = ?, assigned_to = ?, priority = ?, updated_at = NOW() 
-                WHERE id = ?
-            ");
-            $stmt->execute([$new_status, $assigned_to, $new_priority, $ticket_id]);
-            
-            // Log the status change
-            $stmt = $pdo->prepare("
-                INSERT INTO ticket_status_history (ticket_id, old_status, new_status, changed_by, notes, created_at)
-                VALUES (?, ?, ?, ?, ?, NOW())
-            ");
-            $stmt->execute([$ticket_id, $ticket['status'], $new_status, $changed_by, $notes]);
-            
-            // Redirect to refresh data
-            header("Location: view.php?id=$ticket_id");
-            exit;
-        } catch (PDOException $e) {
-            $error = "Error updating ticket: " . $e->getMessage();
-        }
+
+    try {
+        $stmt = $pdo->prepare("UPDATE tickets SET status = ?, priority = ?, updated_at = NOW() WHERE id = ?");
+        $stmt->execute([$new_status, $new_priority, $ticket_id]);
+
+        $stmt = $pdo->prepare("INSERT INTO ticket_status_history (ticket_id, old_status, new_status, changed_by, notes, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
+        $stmt->execute([$ticket_id, $ticket['status'], $new_status, $user_id, $notes]);
+
+        header("Location: view.php?id=$ticket_id");
+        exit;
+    } catch (PDOException $e) {
+        $error = "Error updating ticket: " . $e->getMessage();
     }
 }
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ticket #<?php echo htmlspecialchars($ticket['ticket_number']); ?> - ServiceLink</title>
+    <title>Admin Control - Ticket #<?php echo htmlspecialchars($ticket['ticket_number']); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="../assets/css/style.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --sidebar-width: 260px;
+            --navbar-height: 70px;
+            --primary-color: #5a4ad1;
+            --bg-color: #f4f7fa;
+        }
+
+        html,
+        body {
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-color);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        .navbar {
+            height: var(--navbar-height);
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            z-index: 1030;
+            background: rgba(255, 255, 255, 0.95) !important;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .dashboard-content {
+            margin-top: var(--navbar-height);
+            margin-left: var(--sidebar-width);
+            padding: 1.25rem 1.5rem;
+            height: calc(100vh - var(--navbar-height));
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: margin-left 0.3s ease;
+        }
+
+        .scrollable-area {
+            flex-grow: 1;
+            overflow-y: auto;
+            min-height: 0;
+            padding-right: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.1);
+            border-radius: 10px;
+        }
+
+        .card {
+            border-radius: 0.75rem;
+            border: none;
+            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.04);
+        }
+
         .comment-bubble {
-            background: #f8f9fa;
-            border-radius: 15px;
-            padding: 15px;
-            margin-bottom: 15px;
-            position: relative;
+            background: #fff;
+            border-radius: 1rem;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+            max-width: 85%;
         }
-        
+
         .comment-bubble.own {
-            background: #28a745;
-            color: white;
-            margin-left: 20%;
+            background: #f0fdf4;
+            margin-left: auto;
+            border: 1px solid #dcfce7;
         }
-        
-        .comment-bubble:not(.own) {
-            margin-right: 20%;
-        }
-        
+
         .comment-meta {
-            font-size: 0.85em;
-            opacity: 0.8;
-            margin-top: 8px;
+            font-size: 0.75rem;
+            color: #6c757d;
+            margin-top: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .form-control,
+        .form-select {
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+        }
+
+        @media (max-width: 991.98px) {
+            .dashboard-content {
+                margin-left: 0;
+            }
         }
     </style>
 </head>
+
 <body>
     <?php include 'includes/top_nav.php'; ?>
-    
-    <div class="container-fluid">
-        <div class="row">
-            <!-- Sidebar -->
-            <?php include 'includes/sidebar.php'; ?>
-        
-            <!-- Main Content -->
-            <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 dashboard-content">
-            <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-                <h1 class="h2">
-                    <i class="fas fa-ticket-alt text-success me-2"></i>
-                    Ticket #<?php echo htmlspecialchars($ticket['ticket_number']); ?>
+    <div class="container-fluid p-0">
+        <?php include 'includes/sidebar.php'; ?>
+        <main class="dashboard-content">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-shrink-0">
+                <h1 class="h4 fw-bold text-dark mb-0 d-flex align-items-center">
+                    <i class="fas fa-shield-alt text-success me-2"></i> Admin Control
                 </h1>
-                <div class="btn-toolbar mb-2 mb-md-0">
-                    <a href="tickets.php" class="btn btn-outline-secondary">
-                        <i class="fas fa-arrow-left me-1"></i>
-                        Back to Tickets
-                    </a>
+                <div class="d-flex gap-2">
+                    <a href="tickets.php" class="btn btn-sm btn-light border rounded-3 text-secondary fw-medium px-3"><i class="fas fa-arrow-left me-1"></i> Back to Log</a>
                 </div>
             </div>
 
             <?php if (isset($error)): ?>
-                <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
+                <div class="alert alert-danger border-0 shadow-sm rounded-3 mb-3 flex-shrink-0"><?php echo htmlspecialchars($error); ?></div>
             <?php endif; ?>
 
-            <div class="row">
-                <!-- Main Ticket Details -->
-                <div class="col-lg-8 mb-4">
-                    <!-- Ticket Header -->
-                    <div class="card border-0 shadow-sm mb-4">
-                        <div class="card-body">
-                            <div class="d-flex align-items-start justify-content-between mb-3">
-                                <div class="flex-grow-1">
-                                    <h3 class="mb-2"><?php echo htmlspecialchars($ticket['title']); ?></h3>
-                                    <div class="d-flex gap-2 flex-wrap mb-3">
-                                        <span class="badge bg-<?php echo getStatusColor($ticket['status']); ?>">
-                                            <?php echo ucfirst(str_replace('_', ' ', $ticket['status'])); ?>
-                                        </span>
-                                        <span class="badge bg-<?php echo getPriorityColor($ticket['priority']); ?>">
-                                            <?php echo ucfirst($ticket['priority']); ?> Priority
-                                        </span>
-                                        <?php if ($ticket['category_name']): ?>
-                                            <span class="badge bg-info"><?php echo htmlspecialchars($ticket['category_name']); ?></span>
-                                        <?php endif; ?>
-                                        <?php if ($ticket['subcategory_name']): ?>
-                                            <span class="badge bg-secondary"><?php echo htmlspecialchars($ticket['subcategory_name']); ?></span>
-                                        <?php endif; ?>
+            <div class="scrollable-area custom-scrollbar">
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <!-- Ticket Summary -->
+                        <div class="card shadow-sm mb-4">
+                            <div class="card-body p-4">
+                                <div class="d-flex justify-content-between border-bottom pb-3 mb-3 align-items-start">
+                                    <div>
+                                        <h4 class="fw-bold text-dark mb-1"><?php echo htmlspecialchars($ticket['title']); ?></h4>
+                                        <div class="text-muted small">Ticket Number: <span class="fw-bold text-primary">#<?php echo htmlspecialchars($ticket['ticket_number']); ?></span></div>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="badge bg-<?php echo getStatusColor($ticket['status']); ?> rounded-pill px-3"><?php echo ucfirst(str_replace('_', ' ', $ticket['status'])); ?></span>
+                                    </div>
+                                </div>
+                                <h6 class="text-muted small fw-bold text-uppercase mb-2">Description</h6>
+                                <p class="text-dark lh-base small mb-4" style="white-space: pre-wrap;"><?php echo htmlspecialchars($ticket['description']); ?></p>
+                                <div class="row g-3 p-3 bg-light rounded-3 border">
+                                    <div class="col-md-4">
+                                        <div class="text-muted small fw-bold text-uppercase">Campus</div>
+                                        <div class="text-dark small fw-medium"><?php echo htmlspecialchars($ticket['campus_name'] ?: 'N/A'); ?></div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="text-muted small fw-bold text-uppercase">Room</div>
+                                        <div class="text-dark small fw-medium"><?php echo htmlspecialchars($ticket['location_name'] ?: 'N/A'); ?></div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="text-muted small fw-bold text-uppercase">Category</div>
+                                        <div class="text-dark small fw-medium"><?php echo htmlspecialchars($ticket['category_name'] ?: 'N/A'); ?></div>
                                     </div>
                                 </div>
                             </div>
-                            
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <h6 class="text-muted mb-2">Description</h6>
-                                    <p class="mb-3"><?php echo nl2br(htmlspecialchars($ticket['description'])); ?></p>
-                                </div>
-                                <div class="col-md-6">
-                                    <h6 class="text-muted mb-2">Details</h6>
-                                    <div class="small">
-                                        <div class="mb-1"><strong>Ticket #:</strong> <?php echo htmlspecialchars($ticket['ticket_number']); ?></div>
-                                        <div class="mb-1"><strong>Created:</strong> <?php echo date('M j, Y g:i A', strtotime($ticket['created_at'])); ?></div>
-                                        <?php if ($ticket['location_name']): ?>
-                                            <div class="mb-1"><strong>Location:</strong> <?php echo htmlspecialchars($ticket['location_name']); ?></div>
-                                        <?php endif; ?>
-                                        <?php if ($ticket['department_name']): ?>
-                                            <div class="mb-1"><strong>Department:</strong> <?php echo htmlspecialchars($ticket['department_name']); ?></div>
-                                        <?php endif; ?>
-                                        <?php if ($ticket['assigned_staff_name']): ?>
-                                            <div class="mb-1"><strong>Assigned to:</strong> <?php echo htmlspecialchars($ticket['assigned_staff_name']); ?></div>
-                                        <?php endif; ?>
-                                        <?php if ($ticket['resolved_at']): ?>
-                                            <div class="mb-1"><strong>Resolved:</strong> <?php echo date('M j, Y g:i A', strtotime($ticket['resolved_at'])); ?></div>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                            </div>
+                        </div>
 
-                                <?php
-                                // Smart recommendations to guide department admin before assigning
-                                $smart = getSmartRecommendations($ticket['title'], $ticket['description']);
-                                if (!empty($smart['steps'])):
-                                ?>
-                                <div class="mt-3 pt-3 border-top">
-                                    <h6 class="text-muted mb-2">
-                                        <i class="fas fa-lightbulb text-warning me-2"></i>
-                                        Smart Recommendations (<?php echo htmlspecialchars($smart['label']); ?>)
-                                    </h6>
-                                    <ul class="mb-0">
-                                        <?php foreach ($smart['steps'] as $step): ?>
-                                            <li class="mb-1">
-                                                <strong><?php echo htmlspecialchars($step['title']); ?>:</strong>
-                                                <span class="text-muted"><?php echo htmlspecialchars($step['body']); ?></span>
-                                            </li>
+                        <!-- Attachments -->
+                        <?php if (!empty($attachments) || !empty($proof_attachments)): ?>
+                            <div class="card shadow-sm mb-4">
+                                <div class="card-header bg-white border-0">
+                                    <h6 class="mb-0 fw-bold small text-uppercase">Files & Evidence</h6>
+                                </div>
+                                <div class="card-body p-4 pt-1">
+                                    <div class="row g-3">
+                                        <?php foreach (array_merge($attachments, $proof_attachments) as $att): ?>
+                                            <div class="col-sm-4 col-md-3">
+                                                <div class="card h-100 border bg-light text-center p-2 rounded-3" onclick="showImageModal('../<?php echo htmlspecialchars($att['file_path']); ?>', '<?php echo htmlspecialchars($att['original_filename']); ?>')" style="cursor: pointer;">
+                                                    <?php if ($att['attachment_type'] == 'image'): ?>
+                                                        <img src="../<?php echo htmlspecialchars($att['file_path']); ?>" class="img-fluid rounded mb-2" style="height: 60px; object-fit: cover;">
+                                                    <?php else: ?><i class="fas fa-file-alt fa-2x text-muted mb-2 pt-2"></i><?php endif; ?>
+                                                    <div class="small text-truncate text-dark fw-medium" style="font-size: 0.65rem;"><?php echo htmlspecialchars($att['original_filename']); ?></div>
+                                                </div>
+                                            </div>
                                         <?php endforeach; ?>
-                                    </ul>
-                                    <div class="form-text mt-1">
-                                        Confirm with the requester that these basic steps have been tried before forwarding to MIS / Labtech.
-                                    </div>
-                                </div>
-                                <?php endif; ?>
-                            
-                            <div class="row mt-3 pt-3 border-top">
-                                <div class="col-md-12">
-                                    <h6 class="text-muted mb-3">Requester Information</h6>
-                                    <div class="d-flex align-items-center">
-                                        <?php if ($ticket['requester_profile']): ?>
-                                            <img src="../<?php echo htmlspecialchars($ticket['requester_profile']); ?>" 
-                                                 alt="Profile" class="rounded-circle me-3" 
-                                                 style="width: 50px; height: 50px; object-fit: cover;">
-                                        <?php else: ?>
-                                            <div class="bg-success bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center me-3" 
-                                                 style="width: 50px; height: 50px;">
-                                                <i class="fas fa-user-graduate fa-lg text-success"></i>
-                                            </div>
-                                        <?php endif; ?>
-                                        <div class="flex-grow-1">
-                                            <div class="row">
-                                                <div class="col-md-6">
-                                                    <div class="mb-1"><strong><?php echo htmlspecialchars($ticket['requester_name']); ?></strong></div>
-                                                    <div class="small text-muted mb-1"><?php echo htmlspecialchars($ticket['requester_email']); ?></div>
-                                                </div>
-                                                <div class="col-md-6">
-                                                    <?php if ($ticket['user_number']): ?>
-                                                        <div class="small mb-1"><strong>Student #:</strong> <?php echo htmlspecialchars($ticket['user_number']); ?></div>
-                                                    <?php endif; ?>
-                                                    <?php if ($ticket['year_level']): ?>
-                                                        <div class="small mb-1"><strong>Year Level:</strong> <?php echo htmlspecialchars($ticket['year_level']); ?></div>
-                                                    <?php endif; ?>
-                                                    <?php if ($ticket['requester_phone']): ?>
-                                                        <div class="small"><strong>Phone:</strong> <?php echo htmlspecialchars($ticket['requester_phone']); ?></div>
-                                                    <?php endif; ?>
-                                                </div>
-                                            </div>
-                                        </div>
                                     </div>
                                 </div>
                             </div>
-                            
-                            <?php if ($ticket['resolution']): ?>
-                                <div class="mt-3 pt-3 border-top">
-                                    <h6 class="text-success mb-2">
-                                        <i class="fas fa-check-circle me-2"></i>
-                                        Resolution
-                                    </h6>
-                                    <div class="alert alert-success mb-0">
-                                        <?php echo nl2br(htmlspecialchars($ticket['resolution'])); ?>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                    </div>
+                        <?php endif; ?>
 
-                    <!-- Initial Attachments -->
-                    <?php if (!empty($attachments)): ?>
-                        <div class="card border-0 shadow-sm mb-4">
+                        <!-- Thread -->
+                        <div class="card shadow-sm mb-4">
                             <div class="card-header bg-white border-0">
-                                <h6 class="card-title mb-0">
-                                    <i class="fas fa-paperclip text-success me-2"></i>
-                                    Initial Attachments
-                                </h6>
+                                <h6 class="mb-0 fw-bold small text-uppercase">Communication Thread</h6>
                             </div>
-                            <div class="card-body">
-                                <div class="row">
-                                    <?php foreach ($attachments as $attachment): ?>
-                                        <div class="col-md-4 mb-3">
-                                            <div class="card">
-                                                <div class="card-body p-2">
-                                                    <?php if ($attachment['attachment_type'] == 'image'): ?>
-                                                        <img src="../<?php echo htmlspecialchars($attachment['file_path']); ?>" 
-                                                             class="img-fluid rounded mb-2" alt="Attachment" style="cursor: pointer;"
-                                                             onclick="showImageModal('../<?php echo htmlspecialchars($attachment['file_path']); ?>', '<?php echo htmlspecialchars($attachment['original_filename']); ?>')">
-                                                    <?php elseif ($attachment['attachment_type'] == 'video'): ?>
-                                                        <video controls class="w-100 rounded mb-2">
-                                                            <source src="../<?php echo htmlspecialchars($attachment['file_path']); ?>">
-                                                        </video>
-                                                    <?php else: ?>
-                                                        <div class="text-center py-3">
-                                                            <i class="fas fa-file fa-2x text-muted mb-2"></i>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                    <small class="text-muted d-block">
-                                                        <?php echo htmlspecialchars($attachment['original_filename']); ?>
-                                                    </small>
-                                                    <small class="text-muted">
-                                                        <?php echo formatFileSize($attachment['file_size']); ?>
-                                                    </small>
-                                                </div>
-                                            </div>
+                            <div class="card-body bg-light bg-opacity-50 p-4">
+                                <?php foreach ($comments as $comment): $is_own = $comment['user_id'] == $user_id; ?>
+                                    <div class="comment-bubble <?php echo $is_own ? 'own' : ''; ?>">
+                                        <div class="text-dark small"><?php echo nl2br(htmlspecialchars($comment['comment'])); ?></div>
+                                        <div class="comment-meta">
+                                            <?php if (!$is_own): ?><strong><?php echo htmlspecialchars($comment['user_name']); ?></strong><?php endif; ?>
+                                            <span><?php echo timeAgo($comment['created_at']); ?></span>
+                                            <?php if ($comment['is_internal']): ?><span class="badge bg-warning text-dark px-2">Internal Note</span><?php endif; ?>
                                         </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-                    
-                    <!-- Proof of Work -->
-                    <?php if (!empty($proof_attachments)): ?>
-                        <div class="card border-0 shadow-sm mb-4">
-                            <div class="card-header bg-white border-0">
-                                <h6 class="card-title mb-0">
-                                    <i class="fas fa-check-circle text-success me-2"></i>
-                                    Proof of Work
-                                </h6>
-                            </div>
-                            <div class="card-body">
-                                <div class="row">
-                                    <?php foreach ($proof_attachments as $attachment): ?>
-                                        <div class="col-md-4 mb-3">
-                                            <div class="card border-success">
-                                                <div class="card-body p-2">
-                                                    <?php if ($attachment['attachment_type'] == 'image'): ?>
-                                                        <img src="../<?php echo htmlspecialchars($attachment['file_path']); ?>" 
-                                                             class="img-fluid rounded mb-2" alt="Proof of Work" style="cursor: pointer;"
-                                                             onclick="showImageModal('../<?php echo htmlspecialchars($attachment['file_path']); ?>', '<?php echo htmlspecialchars($attachment['original_filename']); ?>')">
-                                                    <?php elseif ($attachment['attachment_type'] == 'video'): ?>
-                                                        <video controls class="w-100 rounded mb-2">
-                                                            <source src="../<?php echo htmlspecialchars($attachment['file_path']); ?>">
-                                                        </video>
-                                                    <?php else: ?>
-                                                        <div class="text-center py-3">
-                                                            <i class="fas fa-file fa-2x text-success mb-2"></i>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                    <small class="text-muted d-block">
-                                                        <?php echo htmlspecialchars($attachment['original_filename']); ?>
-                                                    </small>
-                                                    <small class="text-muted d-block">
-                                                        <?php echo formatFileSize($attachment['file_size']); ?>
-                                                    </small>
-                                                    <small class="text-success">
-                                                        <i class="fas fa-user me-1"></i>
-                                                        <?php echo htmlspecialchars($attachment['uploaded_by_name']); ?>
-                                                    </small>
-                                                    <small class="text-muted d-block">
-                                                        <?php echo date('M j, Y g:i A', strtotime($attachment['created_at'])); ?>
-                                                    </small>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-
-                    <!-- Comments Section -->
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white border-0">
-                            <h6 class="card-title mb-0">
-                                <i class="fas fa-comments text-success me-2"></i>
-                                Comments & Updates
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <?php if (empty($comments)): ?>
-                                <div class="text-center py-4">
-                                    <i class="fas fa-comments fa-3x text-muted mb-3"></i>
-                                    <p class="text-muted">No comments yet.</p>
-                                </div>
-                            <?php else: ?>
-                                <div class="mb-4" style="max-height: 400px; overflow-y: auto;">
-                                    <?php foreach ($comments as $comment): ?>
-                                        <?php $is_own = $comment['user_id'] == $user_id; ?>
-                                        <div class="comment-bubble <?php echo $is_own ? 'own' : ''; ?>">
-                                            <div><?php echo nl2br(htmlspecialchars($comment['comment'])); ?></div>
-                                            <div class="comment-meta">
-                                                <?php if (!$is_own): ?>
-                                                    <strong><?php echo htmlspecialchars($comment['user_name']); ?></strong>
-                                                    <span class="badge bg-<?php echo getRoleColor($comment['user_role']); ?> ms-1">
-                                                        <?php echo ucfirst(str_replace('_', ' ', $comment['user_role'])); ?>
-                                                    </span>
-                                                    <?php if ($comment['is_internal']): ?>
-                                                        <span class="badge bg-warning ms-1">Internal</span>
-                                                    <?php endif; ?>
-                                                    <br>
-                                                <?php endif; ?>
-                                                <?php echo date('M j, Y g:i A', strtotime($comment['created_at'])); ?>
-                                            </div>
-                                        </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <!-- Add Comment Form -->
-                            <div class="border-top pt-3">
-                                <form method="POST">
-                                    <div class="mb-3">
-                                        <label for="comment" class="form-label">Add a Comment</label>
-                                        <textarea class="form-control" id="comment" name="comment" rows="3" 
-                                                  placeholder="Type your comment here..." required></textarea>
                                     </div>
-                                    <div class="mb-3 form-check">
-                                        <input type="checkbox" class="form-check-input" id="is_internal" name="is_internal">
-                                        <label class="form-check-label" for="is_internal">
-                                            Internal comment (not visible to requester)
-                                        </label>
+                                <?php endforeach; ?>
+                                <form method="POST" class="mt-4 pt-3 border-top">
+                                    <textarea class="form-control mb-2" name="comment" rows="2" placeholder="Post an update..." required></textarea>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <div class="form-check form-switch"><input type="checkbox" class="form-check-input" id="is_internal" name="is_internal"><label class="form-check-label small fw-medium" for="is_internal">Internal Note</label></div>
+                                        <button type="submit" class="btn btn-sm btn-primary px-4 rounded-pill">Submit Reply</button>
                                     </div>
-                                    <button type="submit" class="btn btn-success">
-                                        <i class="fas fa-comment me-1"></i>
-                                        Add Comment
-                                    </button>
                                 </form>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Sidebar -->
-                <div class="col-lg-4">
-                    <!-- Ticket History -->
-                    <div class="card border-0 shadow-sm mb-4">
-                        <div class="card-header bg-light border-0">
-                            <h6 class="card-title mb-0 text-dark">
-                                <i class="fas fa-history me-2"></i>
-                                Ticket History
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <?php
-                            // Get ticket history
-                            try {
-                                $stmt = $pdo->prepare("
-                                    SELECT tsh.*, CONCAT(u.first_name, ' ', u.last_name) as changed_by_name
-                                    FROM ticket_status_history tsh
-                                    LEFT JOIN users u ON tsh.changed_by = u.id
-                                    WHERE tsh.ticket_id = ?
-                                    ORDER BY tsh.created_at DESC
-                                    LIMIT 10
-                                ");
-                                $stmt->execute([$ticket_id]);
-                                $history = $stmt->fetchAll();
-                                
-                                if (empty($history)): ?>
-                                    <p class="text-muted text-center small">No status changes yet.</p>
-                                <?php else: ?>
-                                    <div style="max-height: 300px; overflow-y: auto;">
-                                        <?php foreach ($history as $entry): ?>
-                                            <div class="border-bottom pb-2 mb-2">
-                                                <div class="d-flex gap-2 mb-1">
-                                                    <span class="badge bg-<?php echo getStatusColor($entry['old_status']); ?>" style="font-size: 0.7rem;">
-                                                        <?php echo ucfirst(str_replace('_', ' ', $entry['old_status'])); ?>
-                                                    </span>
-                                                    <i class="fas fa-arrow-right text-muted" style="font-size: 0.7rem; margin-top: 4px;"></i>
-                                                    <span class="badge bg-<?php echo getStatusColor($entry['new_status']); ?>" style="font-size: 0.7rem;">
-                                                        <?php echo ucfirst(str_replace('_', ' ', $entry['new_status'])); ?>
-                                                    </span>
-                                                </div>
-                                                <?php if ($entry['changed_by_name']): ?>
-                                                    <small class="text-muted d-block">
-                                                        <i class="fas fa-user me-1"></i>
-                                                        <?php echo htmlspecialchars($entry['changed_by_name']); ?>
-                                                    </small>
-                                                <?php endif; ?>
-                                                <?php if ($entry['notes']): ?>
-                                                    <small class="text-muted d-block">
-                                                        <i class="fas fa-sticky-note me-1"></i>
-                                                        <?php echo htmlspecialchars($entry['notes']); ?>
-                                                    </small>
-                                                <?php endif; ?>
-                                                <small class="text-muted d-block">
-                                                    <i class="fas fa-clock me-1"></i>
-                                                    <?php echo date('M j, Y g:i A', strtotime($entry['created_at'])); ?>
-                                                </small>
-                                            </div>
-                                        <?php endforeach; ?>
+                    <div class="col-lg-4">
+                        <!-- Administrative Actions (Removed Assignment as per request) -->
+                        <div class="card shadow-sm mb-4 border-top border-4 border-success">
+                            <div class="card-header bg-white border-0">
+                                <h6 class="mb-0 fw-bold small text-uppercase"><i class="fas fa-tasks text-success me-2"></i>Actions</h6>
+                            </div>
+                            <div class="card-body p-4 pt-1">
+                                <form method="POST">
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-bold">Ticket Priority</label>
+                                        <select class="form-select" name="priority">
+                                            <option value="low" <?php echo $ticket['priority'] == 'low' ? 'selected' : ''; ?>>Low</option>
+                                            <option value="medium" <?php echo $ticket['priority'] == 'medium' ? 'selected' : ''; ?>>Medium</option>
+                                            <option value="high" <?php echo $ticket['priority'] == 'high' ? 'selected' : ''; ?>>High</option>
+                                            <option value="emergency" <?php echo $ticket['priority'] == 'emergency' ? 'selected' : ''; ?>>Emergency</option>
+                                        </select>
                                     </div>
-                                <?php endif;
-                            } catch (PDOException $e) {
-                                echo '<p class="text-muted small">Unable to load history.</p>';
-                            }
-                            ?>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-bold">Update Status</label>
+                                        <select class="form-select" name="status">
+                                            <?php $s = ['new', 'pending', 'assigned', 'on_hold', 'reopen', 'in_progress', 'resolved', 'closed']; ?>
+                                            <?php foreach ($s as $st): ?>
+                                                <option value="<?php echo $st; ?>" <?php echo ($ticket['status'] == $st) ? 'selected' : ''; ?>><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-bold">Admin Notes</label>
+                                        <textarea class="form-control" name="notes" rows="2" placeholder="Internal log notes..."></textarea>
+                                    </div>
+                                    <button type="submit" name="update_status" class="btn btn-success w-100 fw-bold rounded-3 py-2 shadow-sm">Save Changes</button>
+                                </form>
+                            </div>
                         </div>
-                    </div>
 
-                    <!-- Status Update -->
-                    <div class="card border-0 shadow-sm mb-4">
-                        <div class="card-header bg-light border-0">
-                            <h6 class="card-title mb-0 text-dark">
-                                <i class="fas fa-edit me-2"></i>
-                                Update Status & Assignment
-                            </h6>
+                        <!-- Requester Information -->
+                        <div class="card shadow-sm mb-4">
+                            <div class="card-body text-center p-4">
+                                <div class="mb-3">
+                                    <?php if ($ticket['requester_profile']): ?>
+                                        <img src="../<?php echo htmlspecialchars($ticket['requester_profile']); ?>" class="rounded-circle shadow-sm" style="width: 60px; height: 60px; object-fit: cover;">
+                                    <?php else: ?><div class="bg-success bg-opacity-10 text-success rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;"><i class="fas fa-user fa-lg"></i></div><?php endif; ?>
+                                </div>
+                                <h6 class="fw-bold text-dark mb-1 small"><?php echo htmlspecialchars($ticket['requester_name']); ?></h6>
+                                <p class="text-muted extra-small mb-3"><?php echo htmlspecialchars($ticket['requester_email']); ?></p>
+                                <div class="text-start extra-small border-top pt-3">
+                                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Staff/User ID:</span><span class="fw-medium">#<?php echo htmlspecialchars($ticket['user_number'] ?: 'N/A'); ?></span></div>
+                                    <div class="d-flex justify-content-between mb-2"><span class="text-muted">Phone:</span><span class="fw-medium"><?php echo htmlspecialchars($ticket['requester_phone'] ?: 'N/A'); ?></span></div>
+                                    <div class="d-flex justify-content-between"><span class="text-muted">Department:</span><span class="fw-medium"><?php echo htmlspecialchars($ticket['department_name']); ?></span></div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="card-body">
-                            <form method="POST" enctype="multipart/form-data">
-                                <div class="mb-3">
-                                    <label for="assigned_to" class="form-label">Assign To</label>
-                                    <select class="form-select" id="assigned_to" name="assigned_to">
-                                        <option value="">Unassigned</option>
-                                        <?php foreach ($staff_members as $staff): ?>
-                                            <option value="<?php echo $staff['id']; ?>" 
-                                                    <?php echo ($ticket['assigned_to'] == $staff['id']) ? 'selected' : ''; ?>>
-                                                <?php echo htmlspecialchars($staff['name']); ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                    <small class="text-muted">Staff from your department only</small>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="priority" class="form-label">Priority</label>
-                                    <select class="form-select" id="priority" name="priority">
-                                        <option value="low" <?php echo $ticket['priority'] == 'low' ? 'selected' : ''; ?>>Low</option>
-                                        <option value="medium" <?php echo $ticket['priority'] == 'medium' ? 'selected' : ''; ?>>Medium</option>
-                                        <option value="high" <?php echo $ticket['priority'] == 'high' ? 'selected' : ''; ?>>High</option>
-                                        <option value="emergency" <?php echo $ticket['priority'] == 'emergency' ? 'selected' : ''; ?>>Emergency</option>
-                                    </select>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="status" class="form-label">Status (Administrative)</label>
-                                    <select class="form-select" id="status" name="status" required>
-                                        <option value="" disabled>── Administrative (You) ──</option>
-                                        <option value="new" <?php echo $ticket['status'] == 'new' ? 'selected' : ''; ?>>New</option>
-                                        <option value="pending" <?php echo $ticket['status'] == 'pending' ? 'selected' : ''; ?>>Pending</option>
-                                        <option value="assigned" <?php echo $ticket['status'] == 'assigned' ? 'selected' : ''; ?>>Assigned</option>
-                                        <option value="on_hold" <?php echo $ticket['status'] == 'on_hold' ? 'selected' : ''; ?>>On Hold</option>
-                                        <option value="reopen" <?php echo $ticket['status'] == 'reopen' ? 'selected' : ''; ?>>Reopen</option>
-                                        <option value="" disabled>── Operational (Staff) ──</option>
-                                        <option value="in_progress" disabled>In Progress</option>
-                                        <option value="resolved" disabled>Resolved</option>
-                                        <option value="closed" disabled>Closed</option>
-                                    </select>
-                                    <small class="text-muted">You manage administrative statuses</small>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="notes" class="form-label">Notes</label>
-                                    <textarea class="form-control" id="notes" name="notes" rows="2" placeholder="Add notes about this update..."></textarea>
-                                </div>
-                                <button type="submit" name="update_status" class="btn btn-success w-100">
-                                    <i class="fas fa-save me-1"></i>
-                                    Update Ticket
-                                </button>
-                            </form>
-                        </div>
-                    </div>
 
-                    <!-- Quick Actions -->
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-light border-0">
-                            <h6 class="card-title mb-0 text-dark">
-                                <i class="fas fa-bolt me-2"></i>
-                                Quick Actions
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <div class="d-grid gap-2">
-                                <a href="tickets.php" class="btn btn-outline-success">
-                                    <i class="fas fa-list me-2"></i>
-                                    All Tickets
-                                </a>
-                                <button onclick="window.print()" class="btn btn-outline-secondary">
-                                    <i class="fas fa-print me-2"></i>
-                                    Print Ticket
-                                </button>
+                        <!-- Status History -->
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-white border-0">
+                                <h6 class="mb-0 fw-bold small text-uppercase">Status History</h6>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="list-group list-group-flush" style="max-height: 250px; overflow-y: auto;">
+                                    <?php
+                                    $stmt = $pdo->prepare("SELECT tsh.*, CONCAT(u.first_name, ' ', u.last_name) as name FROM ticket_status_history tsh LEFT JOIN users u ON tsh.changed_by = u.id WHERE tsh.ticket_id = ? ORDER BY tsh.created_at DESC");
+                                    $stmt->execute([$ticket_id]);
+                                    $history = $stmt->fetchAll();
+                                    foreach ($history as $h): ?>
+                                        <div class="list-group-item px-3 py-2 border-light">
+                                            <div class="d-flex justify-content-between small"><span class="fw-bold text-success"><?php echo ucfirst($h['new_status']); ?></span><span class="text-muted" style="font-size: 0.6rem;"><?php echo date('M j, g:i A', strtotime($h['created_at'])); ?></span></div>
+                                            <div class="extra-small text-muted">By: <?php echo htmlspecialchars($h['name']); ?></div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
-            </main>
-        </div>
+        </main>
     </div>
 
     <!-- Image Modal -->
     <div class="modal fade" id="imageModal" tabindex="-1">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="imageModalTitle">Image Preview</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title" id="imageModalTitle"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body text-center">
-                    <img id="imageModalImg" src="" class="img-fluid" alt="Image Preview">
-                </div>
+                <div class="modal-body text-center"><img id="imageModalImg" src="" class="img-fluid rounded"></div>
             </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        function toggleSidebar() {
-            const sidebar = document.querySelector('.dashboard-sidebar');
-            const overlay = document.querySelector('.sidebar-overlay');
-            
-            sidebar.classList.toggle('show');
-            overlay.classList.toggle('show');
-        }
-
-        // Image modal functionality
-        function showImageModal(imagePath, filename) {
-            document.getElementById('imageModalImg').src = imagePath;
-            document.getElementById('imageModalTitle').textContent = filename;
+        function showImageModal(src, title) {
+            document.getElementById('imageModalImg').src = src;
+            document.getElementById('imageModalTitle').textContent = title;
             new bootstrap.Modal(document.getElementById('imageModal')).show();
         }
+        document.addEventListener('DOMContentLoaded', () => {
+            document.body.style.opacity = '1';
+        });
     </script>
 </body>
+
 </html>

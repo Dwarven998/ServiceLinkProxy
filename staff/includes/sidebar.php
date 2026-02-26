@@ -5,11 +5,11 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
 ?>
 
 <nav id="sidebarMenu" class="dashboard-sidebar">
-    <div class="pt-3">
+    <div class="pt-3 pb-5">
         <!-- User Profile Section -->
-        <div class="text-center mb-4 p-3">
-            <div class="mb-3">
-                <?php 
+        <div class="text-center mb-4 p-4 border-bottom border-light">
+            <div class="mb-3 position-relative d-inline-block">
+                <?php
                 // Get user profile picture from database
                 $profile_picture = null;
                 try {
@@ -21,20 +21,20 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
                     // Fallback to session if database fails
                     $profile_picture = $_SESSION['profile_picture'] ?? null;
                 }
-                
+
                 if ($profile_picture && file_exists('../' . $profile_picture)): ?>
                     <img src="../<?php echo htmlspecialchars($profile_picture); ?>"
-                        alt="Profile" class="rounded-circle border border-2 border-white"
-                        style="width: 60px; height: 60px; object-fit: cover;">
+                        alt="Profile" class="rounded-circle shadow-sm"
+                        style="width: 70px; height: 70px; object-fit: cover; border: 3px solid #fff;">
                 <?php else: ?>
-                    <div class="bg-white bg-opacity-20 rounded-circle d-inline-flex align-items-center justify-content-center border border-2 border-white"
-                        style="width: 60px; height: 60px;">
-                        <i class="fas fa-user-tie fa-2x text-white"></i>
+                    <div class="bg-light rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm"
+                        style="width: 70px; height: 70px; border: 3px solid #fff;">
+                        <i class="fas fa-user-tie fa-2x text-secondary"></i>
                     </div>
                 <?php endif; ?>
             </div>
-            <h6 class="text-white mb-1"><?php echo htmlspecialchars($_SESSION['user_name']); ?></h6>
-            <small class="text-white-50">Staff</small>
+            <h6 class="text-dark fw-bold mb-1"><?php echo htmlspecialchars($_SESSION['user_name']); ?></h6>
+            <small class="text-muted fw-medium badge bg-light text-secondary border mt-1 px-2 py-1">Staff</small>
         </div>
 
         <!-- Navigation Menu -->
@@ -47,124 +47,16 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
                 </a>
             </li>
 
-            <!-- My Requests -->
+            <!-- Tickets -->
             <li class="nav-item">
-                <a class="nav-link <?php
-                                    // Check for main tickets page without any filters
-                                    $is_main_tickets = ($current_page == 'tickets.php' && !isset($_GET['status']) && !isset($_GET['priority']));
-                                    echo $is_main_tickets ? 'active' : '';
-                                    ?>" href="tickets.php">
+                <a class="nav-link <?php echo ($current_page == 'tickets.php' || $current_page == 'create.php') ? 'active' : ''; ?>" href="tickets.php">
                     <i class="fas fa-ticket-alt me-2"></i>
-                    My Requests
-                </a>
-            </li>
-
-            <!-- New Request -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'create.php') ? 'active' : ''; ?>" href="create.php">
-                    <i class="fas fa-plus me-2"></i>
-                    New Request
-                </a>
-            </li>
-
-            <!-- New Requests -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'tickets.php' && isset($_GET['status']) && $_GET['status'] == 'new') ? 'active' : ''; ?>"
-                    href="tickets.php?status=new">
-                    <i class="fas fa-plus-circle me-2"></i>
-                    New Requests
-                    <?php
-                    // Get new tickets count
-                    try {
-                        $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM tickets WHERE requester_id = ? AND status = 'new'");
-                        $stmt->execute([$_SESSION['user_id']]);
-                        $count = $stmt->fetch()['count'];
-                        if ($count > 0) echo '<span class="badge bg-info ms-2">' . $count . '</span>';
-                    } catch (PDOException $e) {
-                    }
-                    ?>
-                </a>
-            </li>
-
-            <!-- Pending -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'tickets.php' && isset($_GET['status']) && $_GET['status'] == 'pending') ? 'active' : ''; ?>"
-                    href="tickets.php?status=pending">
-                    <i class="fas fa-clock me-2"></i>
-                    Pending
-                    <?php
-                    // Get pending tickets count
-                    try {
-                        $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM tickets WHERE requester_id = ? AND status = 'pending'");
-                        $stmt->execute([$_SESSION['user_id']]);
-                        $count = $stmt->fetch()['count'];
-                        if ($count > 0) echo '<span class="badge bg-warning ms-2">' . $count . '</span>';
-                    } catch (PDOException $e) {
-                    }
-                    ?>
-                </a>
-            </li>
-
-            <!-- In Progress -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'tickets.php' && isset($_GET['status']) && $_GET['status'] == 'in_progress') ? 'active' : ''; ?>"
-                    href="tickets.php?status=in_progress">
-                    <i class="fas fa-cog me-2"></i>
-                    In Progress
-                    <?php
-                    // Get in progress tickets count
-                    try {
-                        $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM tickets WHERE requester_id = ? AND status = 'in_progress'");
-                        $stmt->execute([$_SESSION['user_id']]);
-                        $count = $stmt->fetch()['count'];
-                        if ($count > 0) echo '<span class="badge bg-info ms-2">' . $count . '</span>';
-                    } catch (PDOException $e) {
-                    }
-                    ?>
-                </a>
-            </li>
-
-            <!-- Resolved -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'tickets.php' && isset($_GET['status']) && $_GET['status'] == 'resolved') ? 'active' : ''; ?>"
-                    href="tickets.php?status=resolved">
-                    <i class="fas fa-check-circle me-2"></i>
-                    Resolved
-                    <?php
-                    // Get resolved tickets count
-                    try {
-                        $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM tickets WHERE requester_id = ? AND status = 'resolved'");
-                        $stmt->execute([$_SESSION['user_id']]);
-                        $count = $stmt->fetch()['count'];
-                        if ($count > 0) echo '<span class="badge bg-success ms-2">' . $count . '</span>';
-                    } catch (PDOException $e) {
-                    }
-                    ?>
-                </a>
-            </li>
-
-            <!-- High Priority -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'tickets.php' && isset($_GET['priority']) &&
-                                        (strpos($_GET['priority'], 'high') !== false || strpos($_GET['priority'], 'emergency') !== false)) ? 'active' : ''; ?>"
-                    href="tickets.php?priority=high,emergency">
-                    <i class="fas fa-fire me-2"></i>
-                    High Priority
-                    <?php
-                    // Get high priority tickets count
-                    try {
-                        $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM tickets WHERE requester_id = ? AND priority IN ('high', 'emergency') AND status NOT IN ('closed', 'resolved')");
-                        $stmt->execute([$_SESSION['user_id']]);
-                        $count = $stmt->fetch()['count'];
-                        if ($count > 0) echo '<span class="badge bg-danger ms-2">' . $count . '</span>';
-                    } catch (PDOException $e) {
-                    }
-                    ?>
+                    Tickets
                 </a>
             </li>
 
             <!-- Divider -->
-            <hr class="my-3 text-white-50">
+            <hr class="my-3 mx-4 text-secondary opacity-25">
 
             <!-- My Reports -->
             <li class="nav-item">
@@ -174,39 +66,23 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
                 </a>
             </li>
 
-            <!-- Chat Support -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'chat-support.php') ? 'active' : ''; ?>" href="chat-support.php">
-                    <i class="fas fa-comments me-2"></i>
-                    Chat Support
-                </a>
-            </li>
-
             <!-- Divider -->
-            <hr class="my-3 text-white-50">
+            <hr class="my-3 mx-4 text-secondary opacity-25">
 
             <!-- Profile -->
             <li class="nav-item">
                 <a class="nav-link <?php echo ($current_page == 'profile.php') ? 'active' : ''; ?>" href="profile.php">
-                    <i class="fas fa-user me-2"></i>
+                    <i class="fas fa-user-cog me-2"></i>
                     Profile Settings
                 </a>
             </li>
 
-            <!-- Help -->
-            <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'help.php') ? 'active' : ''; ?>" href="help.php">
-                    <i class="fas fa-question-circle me-2"></i>
-                    Help & Support
-                </a>
-            </li>
-
             <!-- Divider -->
-            <hr class="my-3 text-white-50">
+            <hr class="my-3 mx-4 text-secondary opacity-25">
 
             <!-- Logout -->
             <li class="nav-item">
-                <a class="nav-link <?php echo ($current_page == 'logout.php') ? 'active' : ''; ?>"
+                <a class="nav-link text-danger <?php echo ($current_page == 'logout.php') ? 'active' : ''; ?>"
                     href="../logout.php"
                     onclick="return confirm('Are you sure you want to logout?')">
                     <i class="fas fa-sign-out-alt me-2"></i>
@@ -216,12 +92,12 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
         </ul>
 
         <!-- Staff Status -->
-        <div class="mt-4 p-3 bg-white bg-opacity-10 rounded mx-3">
-            <h6 class="text-white mb-2">
-                <i class="fas fa-user-tie me-1"></i>
+        <div class="mt-4 p-3 bg-light border border-light rounded-4 mx-3 shadow-sm">
+            <h6 class="text-dark fw-bold mb-2 d-flex align-items-center">
+                <i class="fas fa-user-tie text-success me-2"></i>
                 My Status
             </h6>
-            <div class="small text-white-50">
+            <div class="small text-muted fw-medium lh-lg">
                 <?php
                 try {
                     // Get staff stats
@@ -233,10 +109,10 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
                     $stmt->execute([$_SESSION['user_id']]);
                     $active_tickets = $stmt->fetch()['total'];
 
-                    echo "Today: {$today_tickets} requests<br>";
-                    echo "Active: {$active_tickets} tickets";
+                    echo "<div class='d-flex justify-content-between'><span>Today's Requests:</span> <span class='text-dark fw-bold'>{$today_tickets}</span></div>";
+                    echo "<div class='d-flex justify-content-between'><span>Active Tickets:</span> <span class='text-dark fw-bold'>{$active_tickets}</span></div>";
                 } catch (PDOException $e) {
-                    echo "Status unavailable";
+                    echo "<span class='text-danger'><i class='fas fa-exclamation-circle me-1'></i> Status unavailable</span>";
                 }
                 ?>
             </div>
@@ -245,12 +121,47 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
 </nav>
 
 <!-- Mobile Menu Toggle -->
-<button class="navbar-toggler d-md-none" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarMenu"
-    style="position: fixed; top: 10px; left: 10px; z-index: 1050;">
-    <span class="navbar-toggler-icon"></span>
+<button class="navbar-toggler d-md-none bg-white border shadow-sm p-2 rounded" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarMenu"
+    style="position: fixed; top: 12px; left: 15px; z-index: 1050; border-color: rgba(0,0,0,0.1);">
+    <i class="fas fa-bars text-secondary"></i>
 </button>
 
 <style>
+    /* UI Enhancements for Sidebar Links */
+    .sidebar-nav .nav-link {
+        color: #6c757d;
+        border-radius: 0.5rem;
+        margin: 0.25rem 1rem;
+        padding: 0.75rem 1rem;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+    }
+
+    .sidebar-nav .nav-link i {
+        width: 24px;
+        text-align: center;
+        font-size: 1.1rem;
+    }
+
+    .sidebar-nav .nav-link:hover {
+        background-color: #f8f9fa;
+        color: #5a4ad1;
+        /* Primary color to match dashboard */
+    }
+
+    .sidebar-nav .nav-link.active {
+        background-color: rgba(90, 74, 209, 0.08);
+        color: #5a4ad1;
+        font-weight: 600;
+    }
+
+    .sidebar-nav .nav-link.text-danger:hover {
+        background-color: rgba(220, 53, 69, 0.08);
+        color: #dc3545 !important;
+    }
+
     /* Force mobile sidebar behavior */
     @media (max-width: 768px) {
         #sidebarMenu {
@@ -283,7 +194,7 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
             position: fixed !important;
             top: 70px !important;
             left: 0 !important;
-            width: 250px !important;
+            width: 260px !important;
             height: calc(100vh - 70px) !important;
             transform: translateX(0) !important;
             z-index: 1040 !important;
@@ -292,12 +203,30 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
         }
 
         .dashboard-content {
-            margin-left: 250px !important;
+            margin-left: 260px !important;
             padding-top: 90px !important;
             padding-left: 30px !important;
             padding-right: 30px !important;
             padding-bottom: 30px !important;
         }
+    }
+
+    /* Custom Scrollbar for Sidebar */
+    #sidebarMenu::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    #sidebarMenu::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    #sidebarMenu::-webkit-scrollbar-thumb {
+        background: rgba(0, 0, 0, 0.1);
+        border-radius: 10px;
+    }
+
+    #sidebarMenu::-webkit-scrollbar-thumb:hover {
+        background: rgba(0, 0, 0, 0.2);
     }
 </style>
 

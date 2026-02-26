@@ -47,6 +47,7 @@ try {
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -55,13 +56,14 @@ try {
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="../assets/css/style.css" rel="stylesheet">
 </head>
+
 <body>
     <?php include 'includes/top_nav.php'; ?>
-    
+
     <div class="container-fluid p-0">
         <!-- Sidebar -->
         <?php include 'includes/sidebar.php'; ?>
-        
+
         <!-- Main Content -->
         <main class="dashboard-content">
             <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
@@ -190,41 +192,41 @@ try {
                                         </thead>
                                         <tbody>
                                             <?php foreach ($recent_tickets as $ticket): ?>
-                                            <tr>
-                                                <td>
-                                                    <span class="badge bg-secondary"><?php echo htmlspecialchars($ticket['ticket_number']); ?></span>
-                                                </td>
-                                                <td>
-                                                    <div class="fw-bold"><?php echo htmlspecialchars($ticket['title']); ?></div>
-                                                    <?php if ($ticket['assigned_staff_name']): ?>
-                                                        <small class="text-muted">Assigned to: <?php echo htmlspecialchars($ticket['assigned_staff_name']); ?></small>
-                                                    <?php endif; ?>
-                                                </td>
-                                                <td>
-                                                    <span class="badge bg-info"><?php echo htmlspecialchars($ticket['category_name'] ?? 'General'); ?></span>
-                                                </td>
-                                                <td>
-                                                    <?php
-                                                    $status_colors = [
-                                                        'open' => 'warning',
-                                                        'in_progress' => 'info',
-                                                        'resolved' => 'success',
-                                                        'closed' => 'secondary',
-                                                        'cancelled' => 'danger'
-                                                    ];
-                                                    $color = $status_colors[$ticket['status']] ?? 'secondary';
-                                                    ?>
-                                                    <span class="badge bg-<?php echo $color; ?>"><?php echo ucfirst(str_replace('_', ' ', $ticket['status'])); ?></span>
-                                                </td>
-                                                <td>
-                                                    <small class="text-muted"><?php echo date('M j, Y', strtotime($ticket['created_at'])); ?></small>
-                                                </td>
-                                                <td>
-                                                    <a href="view.php?id=<?php echo $ticket['id']; ?>" class="btn btn-sm btn-outline-success">
-                                                        <i class="fas fa-eye"></i>
-                                                    </a>
-                                                </td>
-                                            </tr>
+                                                <tr>
+                                                    <td>
+                                                        <span class="badge bg-secondary"><?php echo htmlspecialchars($ticket['ticket_number']); ?></span>
+                                                    </td>
+                                                    <td>
+                                                        <div class="fw-bold"><?php echo htmlspecialchars($ticket['title']); ?></div>
+                                                        <?php if ($ticket['assigned_staff_name']): ?>
+                                                            <small class="text-muted">Assigned to: <?php echo htmlspecialchars($ticket['assigned_staff_name']); ?></small>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                    <td>
+                                                        <span class="badge bg-info"><?php echo htmlspecialchars($ticket['category_name'] ?? 'General'); ?></span>
+                                                    </td>
+                                                    <td>
+                                                        <?php
+                                                        $status_colors = [
+                                                            'open' => 'warning',
+                                                            'in_progress' => 'info',
+                                                            'resolved' => 'success',
+                                                            'closed' => 'secondary',
+                                                            'cancelled' => 'danger'
+                                                        ];
+                                                        $color = $status_colors[$ticket['status']] ?? 'secondary';
+                                                        ?>
+                                                        <span class="badge bg-<?php echo $color; ?>"><?php echo ucfirst(str_replace('_', ' ', $ticket['status'])); ?></span>
+                                                    </td>
+                                                    <td>
+                                                        <small class="text-muted"><?php echo date('M j, Y', strtotime($ticket['created_at'])); ?></small>
+                                                    </td>
+                                                    <td>
+                                                        <a href="view.php?id=<?php echo $ticket['id']; ?>" class="btn btn-sm btn-outline-success">
+                                                            <i class="fas fa-eye"></i>
+                                                        </a>
+                                                    </td>
+                                                </tr>
                                             <?php endforeach; ?>
                                         </tbody>
                                     </table>
@@ -294,15 +296,16 @@ try {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Smooth page transition effect
+       
         document.addEventListener('DOMContentLoaded', function() {
             document.body.style.opacity = '0';
             document.body.style.transition = 'opacity 0.3s ease-in-out';
-            
+
             setTimeout(function() {
                 document.body.style.opacity = '1';
             }, 50);
         });
     </script>
 </body>
+
 </html>

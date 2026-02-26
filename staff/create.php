@@ -376,432 +376,388 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <title>Create New Service Request - ServiceLink</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="../assets/css/style.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --sidebar-width: 260px;
+            --navbar-height: 70px;
+            --primary-color: #5a4ad1;
+            --bg-color: #f4f7fa;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+
+        .navbar {
+            height: var(--navbar-height);
+            position: fixed;
+            top: 0;
+            right: 0;
+            left: 0;
+            z-index: 1030;
+            background: rgba(255, 255, 255, 0.95) !important;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .dashboard-content {
+            margin-top: var(--navbar-height);
+            margin-left: var(--sidebar-width);
+            padding: 1.25rem 1.5rem;
+            transition: margin-left 0.3s ease;
+        }
+
+        /* Desktop specific styles for non-scrollable body, inner scrolling */
+        @media (min-width: 992px) {
+            body {
+                overflow: hidden;
+                height: 100vh;
+            }
+
+            .dashboard-content {
+                height: calc(100vh - var(--navbar-height));
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .scrollable-wrapper {
+                flex-grow: 1;
+                overflow-y: auto;
+                min-height: 0;
+                padding-right: 4px;
+            }
+        }
+
+        @media (max-width: 991.98px) {
+            .dashboard-content {
+                margin-left: 0;
+                padding: 1rem;
+                height: auto;
+            }
+
+            .scrollable-wrapper {
+                overflow-y: visible;
+            }
+        }
+
+        /* Custom scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.1);
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .card {
+            border-radius: 0.75rem;
+            border: none;
+            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.04);
+        }
+
+        .card-header {
+            background-color: transparent;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            padding: 1.25rem 1.5rem;
+        }
+
+        .form-control,
+        .form-select {
+            border-radius: 0.5rem;
+            border: 1px solid #dee2e6;
+            font-size: 0.875rem;
+            padding: 0.6rem 0.75rem;
+        }
+
+        .form-control:focus,
+        .form-select:focus {
+            box-shadow: 0 0 0 0.25rem rgba(90, 74, 209, 0.25);
+            border-color: var(--primary-color);
+        }
+
+        .modal-content {
+            border-radius: 1rem;
+            border: none;
+        }
+    </style>
 </head>
 
 <body>
     <?php include 'includes/top_nav.php'; ?>
 
     <div class="container-fluid p-0">
-        <!-- Sidebar -->
         <?php include 'includes/sidebar.php'; ?>
 
-        <!-- Main Content -->
         <main class="dashboard-content">
-            <!-- Header -->
-            <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-                <h1 class="h2">
-                    <i class="fas fa-plus text-success me-2"></i>
-                    Create New Service Request
+            <!-- Header (Fixed) -->
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-shrink-0">
+                <h1 class="h4 fw-bold text-dark mb-0 d-flex align-items-center">
+                    <i class="fas fa-plus-circle text-success me-2"></i>
+                    New Service Request
                 </h1>
-                <div class="btn-toolbar mb-2 mb-md-0">
-                    <div class="btn-group me-2">
-                        <a href="tickets.php" class="btn btn-outline-secondary">
-                            <i class="fas fa-arrow-left me-1"></i>
-                            Back to My Requests
-                        </a>
-                        <a href="chat-support.php" class="btn btn-outline-success">
-                            <i class="fas fa-comments me-1"></i>
-                            Chat Support
-                        </a>
-                    </div>
+                <div class="d-flex gap-2">
+                    <a href="tickets.php" class="btn btn-sm btn-light border rounded-3 shadow-sm text-secondary fw-medium px-3">
+                        <i class="fas fa-arrow-left me-1"></i> Back to Requests
+                    </a>
                 </div>
             </div>
 
             <?php if ($error): ?>
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    <i class="fas fa-exclamation-circle me-2"></i>
-                    <?php echo htmlspecialchars($error); ?>
+                <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-3 flex-shrink-0" role="alert">
+                    <i class="fas fa-exclamation-circle me-2"></i><?php echo htmlspecialchars($error); ?>
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             <?php endif; ?>
 
             <?php if ($success): ?>
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    <i class="fas fa-check-circle me-2"></i>
-                    <?php echo htmlspecialchars($success); ?>
+                <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-3 flex-shrink-0" role="alert">
+                    <i class="fas fa-check-circle me-2"></i><?php echo htmlspecialchars($success); ?>
                     <div class="mt-2">
-                        <a href="tickets.php" class="btn btn-success btn-sm">
-                            <i class="fas fa-list me-1"></i>
-                            View My Requests
-                        </a>
-                        <a href="chat-support.php" class="btn btn-outline-success btn-sm">
-                            <i class="fas fa-comments me-1"></i>
-                            Start Chat
-                        </a>
+                        <a href="tickets.php" class="btn btn-success btn-sm rounded-pill px-3 shadow-sm me-2">View Requests</a>
+                        <a href="dashboard.php" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm">Go to Dashboard</a>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             <?php endif; ?>
 
-            <!-- Create Request Form -->
-            <div class="row">
-                <div class="col-lg-8">
-                    <!-- Personal Information Display -->
-                    <div class="card border-0 shadow-sm mb-4">
-                        <div class="card-header bg-success text-white">
-                            <h6 class="card-title mb-0">
-                                <i class="fas fa-user me-2"></i>
-                                Requester Information
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p class="mb-2"><strong>Name:</strong> <?php echo htmlspecialchars($user_info['first_name'] . ' ' . $user_info['last_name']); ?></p>
-                                    <p class="mb-2"><strong>User Number:</strong> <?php echo htmlspecialchars($user_info['user_number'] ?? 'N/A'); ?></p>
-                                    <p class="mb-2"><strong>Email:</strong> <?php echo htmlspecialchars($user_info['email']); ?></p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p class="mb-2"><strong>Campus:</strong> <?php echo htmlspecialchars($user_info['campus_name'] ?? 'Not specified'); ?></p>
-                                    <p class="mb-2"><strong>Department:</strong> <?php echo htmlspecialchars($user_info['department_name'] ?? 'Not specified'); ?></p>
-                                    <p class="mb-2"><strong>Request Date:</strong> <?php echo date('F j, Y - g:i A'); ?></p>
+            <!-- Scrollable Area -->
+            <div class="scrollable-wrapper custom-scrollbar pb-3">
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <!-- Requester Info Summary (Compact) -->
+                        <div class="card border-0 shadow-sm mb-4">
+                            <div class="card-body p-3 bg-light rounded-3 border">
+                                <div class="row g-3 small">
+                                    <div class="col-md-4">
+                                        <span class="text-muted fw-semibold text-uppercase d-block" style="font-size: 0.65rem;">Requester</span>
+                                        <span class="text-dark fw-medium"><?php echo htmlspecialchars($user_info['first_name'] . ' ' . $user_info['last_name']); ?> (<?php echo htmlspecialchars($user_info['user_number'] ?? 'N/A'); ?>)</span>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <span class="text-muted fw-semibold text-uppercase d-block" style="font-size: 0.65rem;">Location</span>
+                                        <span class="text-dark fw-medium"><?php echo htmlspecialchars($user_info['campus_name'] ?? 'Not specified'); ?></span>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <span class="text-muted fw-semibold text-uppercase d-block" style="font-size: 0.65rem;">Department</span>
+                                        <span class="text-dark fw-medium"><?php echo htmlspecialchars($user_info['department_name'] ?? 'Not specified'); ?></span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white border-0">
-                            <h6 class="card-title mb-0">
-                                <i class="fas fa-edit text-success me-2"></i>
-                                Request Details
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <form method="POST" enctype="multipart/form-data" id="ticketForm">
-                                <div class="mb-3">
-                                    <label for="title" class="form-label">Request Title *</label>
-                                    <input type="text" class="form-control" id="title" name="title"
-                                        value="<?php echo htmlspecialchars($_POST['title'] ?? ''); ?>"
-                                        placeholder="Brief description of your request" required>
-                                    <div class="form-text">Provide a clear, concise title for your service request</div>
-                                </div>
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white border-bottom-0 pt-4 pb-0 px-4">
+                                <h6 class="fw-bold text-dark mb-0">Request Details</h6>
+                            </div>
+                            <div class="card-body p-4">
+                                <form method="POST" enctype="multipart/form-data" id="ticketForm">
+                                    <div class="mb-4">
+                                        <label for="title" class="form-label text-muted small fw-semibold mb-1">Request Title <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control" id="title" name="title"
+                                            value="<?php echo htmlspecialchars($_POST['title'] ?? ''); ?>"
+                                            placeholder="What is the issue or request?" required>
+                                    </div>
 
-                                <div class="row">
-                                    <div class="col-md-4 mb-3">
-                                        <label for="category_id" class="form-label">Service Category *</label>
-                                        <select class="form-select" id="category_id" name="category_id" required>
-                                            <option value="">Select a service category</option>
-                                            <?php
-                                            // Group categories by department
-                                            $categories_by_dept = [];
-                                            foreach ($categories as $category) {
-                                                $dept_id = $category['department_id'];
-                                                if (!isset($categories_by_dept[$dept_id])) {
-                                                    $categories_by_dept[$dept_id] = [];
+                                    <div class="row g-3 mb-4">
+                                        <div class="col-md-4">
+                                            <label for="category_id" class="form-label text-muted small fw-semibold mb-1">Category <span class="text-danger">*</span></label>
+                                            <select class="form-select" id="category_id" name="category_id" required>
+                                                <option value="">Select Category</option>
+                                                <?php
+                                                $categories_by_dept = [];
+                                                foreach ($categories as $category) {
+                                                    $dept_id = $category['department_id'];
+                                                    if (!isset($categories_by_dept[$dept_id])) $categories_by_dept[$dept_id] = [];
+                                                    $categories_by_dept[$dept_id][] = $category;
                                                 }
-                                                $categories_by_dept[$dept_id][] = $category;
-                                            }
+                                                foreach ($departments as $dept):
+                                                    if (isset($categories_by_dept[$dept['id']])):
+                                                ?>
+                                                        <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
+                                                            <?php foreach ($categories_by_dept[$dept['id']] as $category): ?>
+                                                                <option value="<?php echo $category['id']; ?>"
+                                                                    <?php echo (($_POST['category_id'] ?? '') == $category['id']) ? 'selected' : ''; ?>>
+                                                                    <?php echo htmlspecialchars($category['name']); ?>
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </optgroup>
+                                                <?php endif;
+                                                endforeach; ?>
+                                            </select>
+                                        </div>
 
-                                            // Display grouped categories
-                                            foreach ($departments as $dept):
-                                                if (isset($categories_by_dept[$dept['id']])):
-                                            ?>
-                                                    <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
-                                                        <?php foreach ($categories_by_dept[$dept['id']] as $category): ?>
-                                                            <option value="<?php echo $category['id']; ?>"
-                                                                <?php echo (($_POST['category_id'] ?? '') == $category['id']) ? 'selected' : ''; ?>>
-                                                                <?php echo htmlspecialchars($category['name']); ?>
-                                                            </option>
-                                                        <?php endforeach; ?>
-                                                    </optgroup>
-                                            <?php
-                                                endif;
-                                            endforeach;
-                                            ?>
-                                        </select>
-                                    </div>
-
-                                    <div class="col-md-4 mb-3">
-                                        <label for="subcategory_id" class="form-label">Sub Category</label>
-                                        <select class="form-select" id="subcategory_id" name="subcategory_id">
-                                            <option value="">Select sub category</option>
-                                        </select>
-                                        <div class="form-text">Optional: More specific categorization</div>
-                                    </div>
-
-                                    <div class="col-md-4 mb-3">
-                                        <label for="location_id" class="form-label">Location *</label>
-                                        <select class="form-select" id="location_id" name="location_id" required>
-                                            <option value="">Select location</option>
-                                            <?php foreach ($locations as $location): ?>
-                                                <option value="<?php echo $location['id']; ?>"
-                                                    <?php echo (($_POST['location_id'] ?? '') == $location['id']) ? 'selected' : ''; ?>>
-                                                    <?php echo htmlspecialchars($location['name']); ?>
-                                                    <?php if ($location['description']): ?>
-                                                        - <?php echo htmlspecialchars($location['description']); ?>
-                                                    <?php endif; ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                        <div class="form-text">Where is the issue located?</div>
-                                    </div>
-                                </div>
-
-                                <div class="mb-3">
-                                    <label for="description" class="form-label">Detailed Description *</label>
-                                    <textarea class="form-control" id="description" name="description" rows="6"
-                                        placeholder="Please provide detailed information about your request..." required><?php echo htmlspecialchars($_POST['description'] ?? ''); ?></textarea>
-                                    <div class="form-text">
-                                        Include as much detail as possible: what happened, when it occurred,
-                                        steps you've already taken, error messages, etc.
-                                    </div>
-                                </div>
-
-                                <!-- Recommendations Section -->
-                                <div class="alert alert-warning mb-3" id="recommendations_section" style="display: none;">
-                                    <h6 class="alert-heading mb-2">
-                                        <i class="fas fa-lightbulb me-2"></i>
-                                        Recommended Steps Before Creating Ticket
-                                    </h6>
-                                    <div id="recommendations_list"></div>
-                                    <hr>
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="recommendations_tried" name="recommendations_tried">
-                                        <label class="form-check-label" for="recommendations_tried">
-                                            I have tried the recommended steps above and the issue persists
-                                        </label>
-                                    </div>
-                                </div>
-
-                                <!-- Resolution Type -->
-                                <div class="mb-3">
-                                    <label class="form-label">Preferred Resolution Method *</label>
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="radio" name="resolution_type" id="resolution_online" value="online" checked>
-                                        <label class="form-check-label" for="resolution_online">
-                                            <i class="fas fa-laptop me-1"></i> Online (Remote assistance, email, phone)
-                                        </label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="radio" name="resolution_type" id="resolution_onsite" value="onsite">
-                                        <label class="form-check-label" for="resolution_onsite">
-                                            <i class="fas fa-tools me-1"></i> Onsite (In-person visit required)
-                                        </label>
-                                    </div>
-                                    <div class="form-text">Select how you prefer this issue to be resolved</div>
-                                </div>
-
-                                <!-- File Upload Instructions -->
-                                <div class="alert alert-info mb-3">
-                                    <h6 class="alert-heading mb-2">
-                                        <i class="fas fa-info-circle me-2"></i>
-                                        File Upload Instructions
-                                    </h6>
-                                    <div class="row">
                                         <div class="col-md-4">
-                                            <strong><i class="fas fa-image text-success me-1"></i> Images:</strong>
-                                            <small class="d-block">Screenshots, photos, error messages</small>
+                                            <label for="subcategory_id" class="form-label text-muted small fw-semibold mb-1">Subcategory</label>
+                                            <select class="form-select" id="subcategory_id" name="subcategory_id">
+                                                <option value="">Select sub category</option>
+                                            </select>
                                         </div>
+
                                         <div class="col-md-4">
-                                            <strong><i class="fas fa-video text-danger me-1"></i> Videos:</strong>
-                                            <small class="d-block">Screen recordings, demonstrations</small>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <strong><i class="fas fa-file-alt text-success me-1"></i> Documents:</strong>
-                                            <small class="d-block">PDFs, reports, spreadsheets</small>
-                                        </div>
-                                    </div>
-                                    <hr class="my-2">
-                                    <small class="text-muted">
-                                        <i class="fas fa-lightbulb me-1"></i>
-                                        <strong>Tip:</strong> You can select multiple files at once by holding Ctrl (Windows) or Cmd (Mac) while clicking files,
-                                        or drag and drop multiple files into each upload area.
-                                    </small>
-                                </div>
-
-                                <!-- Image Attachments -->
-                                <div class="mb-3">
-                                    <label class="form-label">
-                                        <i class="fas fa-image text-success me-1"></i>
-                                        Image Attachments (Screenshots, Photos)
-                                    </label>
-                                    <div id="image_attachments_container">
-                                        <div class="image-attachment-item mb-2">
-                                            <div class="input-group">
-                                                <input type="file" class="form-control" name="image_attachments[]"
-                                                    accept=".jpg,.jpeg,.png,.gif,.bmp,.webp">
-                                                <button type="button" class="btn btn-outline-success" onclick="addImageAttachment()">
-                                                    <i class="fas fa-plus"></i> Add More
-                                                </button>
-                                            </div>
+                                            <label for="location_id" class="form-label text-muted small fw-semibold mb-1">Room/Location <span class="text-danger">*</span></label>
+                                            <select class="form-select" id="location_id" name="location_id" required>
+                                                <option value="">Select location</option>
+                                                <?php foreach ($locations as $location): ?>
+                                                    <option value="<?php echo $location['id']; ?>"
+                                                        <?php echo (($_POST['location_id'] ?? '') == $location['id']) ? 'selected' : ''; ?>>
+                                                        <?php echo htmlspecialchars($location['name']); ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
                                         </div>
                                     </div>
-                                    <div class="form-text">
-                                        Upload screenshots, photos, or other images. Max 100MB per file.
-                                        Click "Add More" to upload additional images.
-                                        Supported: JPG, PNG, GIF, BMP, WebP
-                                    </div>
-                                    <div id="image_preview" class="mt-2"></div>
-                                </div>
 
-                                <!-- Video Attachments -->
-                                <div class="mb-3">
-                                    <label class="form-label">
-                                        <i class="fas fa-video text-danger me-1"></i>
-                                        Video Attachments (Screen Recordings, Clips)
-                                    </label>
-                                    <div id="video_attachments_container">
-                                        <div class="video-attachment-item mb-2">
-                                            <div class="input-group">
-                                                <input type="file" class="form-control" name="video_attachments[]"
-                                                    accept=".mp4,.avi,.mov,.wmv,.flv,.webm,.mkv">
-                                                <button type="button" class="btn btn-outline-success" onclick="addVideoAttachment()">
-                                                    <i class="fas fa-plus"></i> Add More
-                                                </button>
-                                            </div>
+                                    <div class="mb-4">
+                                        <label for="description" class="form-label text-muted small fw-semibold mb-1">Detailed Description <span class="text-danger">*</span></label>
+                                        <textarea class="form-control" id="description" name="description" rows="5"
+                                            placeholder="Provide as much detail as possible..." required><?php echo htmlspecialchars($_POST['description'] ?? ''); ?></textarea>
+                                    </div>
+
+                                    <!-- Recommendations Section -->
+                                    <div class="alert alert-warning border-0 bg-warning bg-opacity-10 mb-4 rounded-3" id="recommendations_section" style="display: none;">
+                                        <h6 class="alert-heading fw-bold mb-2 text-dark" style="font-size: 0.9rem;">
+                                            <i class="fas fa-lightbulb me-2 text-warning"></i>
+                                            Recommended Fixes
+                                        </h6>
+                                        <div id="recommendations_list" class="small text-dark mb-3"></div>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="recommendations_tried" name="recommendations_tried">
+                                            <label class="form-check-label small fw-medium" for="recommendations_tried">
+                                                I have tried these steps and the issue persists
+                                            </label>
                                         </div>
                                     </div>
-                                    <div class="form-text">
-                                        Upload screen recordings or video clips. Max 100MB per file.
-                                        Click "Add More" to upload additional videos.
-                                        Supported: MP4, AVI, MOV, WMV, FLV, WebM, MKV
-                                    </div>
-                                    <div id="video_preview" class="mt-2"></div>
-                                </div>
 
-                                <!-- Document Attachments -->
-                                <div class="mb-4">
-                                    <label class="form-label">
-                                        <i class="fas fa-file-alt text-success me-1"></i>
-                                        Document Attachments (PDFs, Documents, Spreadsheets)
-                                    </label>
-                                    <div id="document_attachments_container">
-                                        <div class="document-attachment-item mb-2">
-                                            <div class="input-group">
-                                                <input type="file" class="form-control" name="document_attachments[]"
-                                                    accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.rtf,.odt,.ods">
-                                                <button type="button" class="btn btn-outline-success" onclick="addDocumentAttachment()">
-                                                    <i class="fas fa-plus"></i> Add More
-                                                </button>
-                                            </div>
+                                    <div class="mb-4">
+                                        <label class="form-label text-muted small fw-semibold mb-1 d-block">Preferred Resolution Method <span class="text-danger">*</span></label>
+                                        <div class="btn-group w-100 shadow-sm" role="group">
+                                            <input type="radio" class="btn-check" name="resolution_type" id="resolution_online" value="online" checked>
+                                            <label class="btn btn-outline-primary py-2 fw-medium" for="resolution_online">
+                                                <i class="fas fa-laptop me-2"></i> Online / Remote
+                                            </label>
+                                            <input type="radio" class="btn-check" name="resolution_type" id="resolution_onsite" value="onsite">
+                                            <label class="btn btn-outline-primary py-2 fw-medium" for="resolution_onsite">
+                                                <i class="fas fa-tools me-2"></i> On-Site Visit
+                                            </label>
                                         </div>
                                     </div>
-                                    <div class="form-text">
-                                        Upload documents, PDFs, spreadsheets, or text files. Max 100MB per file.
-                                        Click "Add More" to upload additional documents.
-                                        Supported: PDF, DOC, DOCX, XLS, XLSX, TXT, RTF, ODT, ODS
-                                    </div>
-                                    <div id="document_preview" class="mt-2"></div>
-                                </div>
 
-                                <div class="d-flex gap-2">
-                                    <button type="button" class="btn btn-success" id="previewBtn">
-                                        <i class="fas fa-eye me-1"></i>
-                                        Preview Request
-                                    </button>
-                                    <button type="button" class="btn btn-warning" id="clearAllBtn">
-                                        <i class="fas fa-eraser me-1"></i>
-                                        Clear All
-                                    </button>
-                                    <a href="tickets.php" class="btn btn-outline-secondary">
-                                        <i class="fas fa-times me-1"></i>
-                                        Cancel
-                                    </a>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
+                                    <div class="card bg-light border-0 mb-4">
+                                        <div class="card-body p-3">
+                                            <h6 class="fw-bold text-dark mb-3" style="font-size: 0.85rem;">Attachments (Max 100MB each)</h6>
 
-                <!-- Help Sidebar -->
-                <div class="col-lg-4">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-success text-white">
-                            <h6 class="card-title mb-0">
-                                <i class="fas fa-question-circle me-2"></i>
-                                Need Help?
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <h6 class="fw-bold">Tips for Better Support:</h6>
-                            <ul class="list-unstyled">
-                                <li class="mb-2">
-                                    <i class="fas fa-check text-success me-2"></i>
-                                    Be specific in your title
-                                </li>
-                                <li class="mb-2">
-                                    <i class="fas fa-check text-success me-2"></i>
-                                    Include error messages
-                                </li>
-                                <li class="mb-2">
-                                    <i class="fas fa-check text-success me-2"></i>
-                                    Attach relevant screenshots
-                                </li>
-                                <li class="mb-2">
-                                    <i class="fas fa-check text-success me-2"></i>
-                                    Mention steps you've tried
-                                </li>
-                            </ul>
-
-                            <hr>
-
-                            <h6 class="fw-bold">What We Handle:</h6>
-                            <ul class="list-unstyled text-success small">
-                                <li class="mb-1">• IT Support & Technical Issues</li>
-                                <li class="mb-1">• Facility & Equipment Problems</li>
-                                <li class="mb-1">• Academic Service Requests</li>
-                                <li class="mb-1">• Student Service Inquiries</li>
-                            </ul>
-
-                            <hr>
-
-                            <div class="text-center">
-                                <a href="chat-support.php" class="btn btn-outline-success btn-sm">
-                                    <i class="fas fa-comments me-1"></i>
-                                    Live Chat Support
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Recent Requests -->
-                    <div class="card border-0 shadow-sm mt-4">
-                        <div class="card-header bg-white border-0">
-                            <h6 class="card-title mb-0">
-                                <i class="fas fa-history me-2"></i>
-                                Your Recent Requests
-                            </h6>
-                        </div>
-                        <div class="card-body">
-                            <?php
-                            try {
-                                $stmt = $pdo->prepare("
-                                    SELECT ticket_number, title, status, created_at 
-                                    FROM tickets 
-                                    WHERE requester_id = ? 
-                                    ORDER BY created_at DESC 
-                                    LIMIT 3
-                                ");
-                                $stmt->execute([$user_id]);
-                                $recent_tickets = $stmt->fetchAll();
-
-                                if ($recent_tickets):
-                                    foreach ($recent_tickets as $ticket):
-                            ?>
-                                        <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <div>
-                                                <div class="fw-bold small"><?php echo htmlspecialchars($ticket['ticket_number']); ?></div>
-                                                <div class="text-muted small">
-                                                    <?php echo htmlspecialchars(substr($ticket['title'], 0, 30)); ?>...
+                                            <div class="row g-3">
+                                                <div class="col-md-4">
+                                                    <label class="form-label text-muted small fw-semibold mb-1"><i class="fas fa-image text-success me-1"></i> Images</label>
+                                                    <div id="image_attachments_container">
+                                                        <div class="image-attachment-item mb-2">
+                                                            <input type="file" class="form-control form-control-sm" name="image_attachments[]" accept=".jpg,.jpeg,.png,.gif,.bmp,.webp">
+                                                        </div>
+                                                    </div>
+                                                    <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-success fw-medium" onclick="addImageAttachment()"><i class="fas fa-plus-circle me-1"></i> Add Image</button>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label text-muted small fw-semibold mb-1"><i class="fas fa-video text-danger me-1"></i> Videos</label>
+                                                    <div id="video_attachments_container">
+                                                        <div class="video-attachment-item mb-2">
+                                                            <input type="file" class="form-control form-control-sm" name="video_attachments[]" accept=".mp4,.avi,.mov,.wmv,.flv,.webm,.mkv">
+                                                        </div>
+                                                    </div>
+                                                    <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-danger fw-medium" onclick="addVideoAttachment()"><i class="fas fa-plus-circle me-1"></i> Add Video</button>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label text-muted small fw-semibold mb-1"><i class="fas fa-file-alt text-primary me-1"></i> Documents</label>
+                                                    <div id="document_attachments_container">
+                                                        <div class="document-attachment-item mb-2">
+                                                            <input type="file" class="form-control form-control-sm" name="document_attachments[]" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.rtf,.odt,.ods">
+                                                        </div>
+                                                    </div>
+                                                    <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-primary fw-medium" onclick="addDocumentAttachment()"><i class="fas fa-plus-circle me-1"></i> Add File</button>
                                                 </div>
                                             </div>
-                                            <span class="badge bg-<?php echo getStatusColor($ticket['status']); ?> small">
-                                                <?php echo ucfirst(str_replace('_', ' ', $ticket['status'])); ?>
-                                            </span>
                                         </div>
-                                    <?php
-                                    endforeach;
-                                else:
-                                    ?>
-                                    <p class="text-muted small mb-0">No previous requests</p>
-                            <?php
-                                endif;
-                            } catch (PDOException $e) {
-                                echo '<p class="text-muted small mb-0">Unable to load recent requests</p>';
-                            }
-                            ?>
+                                    </div>
+
+                                    <div class="d-flex gap-3 pt-3 border-top">
+                                        <button type="button" class="btn btn-primary rounded-3 px-4 fw-bold shadow-sm" id="previewBtn">
+                                            <i class="fas fa-eye me-2"></i> Preview Request
+                                        </button>
+                                        <button type="button" class="btn btn-light border text-secondary rounded-3 px-4 fw-medium shadow-sm" id="clearAllBtn">
+                                            Clear All
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Side Info Bar -->
+                    <div class="col-lg-4">
+                        <div class="card border-0 shadow-sm mb-4">
+                            <div class="card-header bg-white">
+                                <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-question-circle text-success me-2"></i> Submission Tips</h6>
+                            </div>
+                            <div class="card-body p-4 pt-3">
+                                <ul class="list-group list-group-flush small">
+                                    <li class="list-group-item bg-transparent px-0 py-3 border-light">
+                                        <div class="fw-bold text-dark mb-1">Be Specific</div>
+                                        <div class="text-muted">Include error codes, exact room numbers, and asset tags if applicable.</div>
+                                    </li>
+                                    <li class="list-group-item bg-transparent px-0 py-3 border-light">
+                                        <div class="fw-bold text-dark mb-1">Visual Evidence</div>
+                                        <div class="text-muted">Attachments help our technical staff diagnose issues faster without redundant visits.</div>
+                                    </li>
+                                    <li class="list-group-item bg-transparent px-0 py-3 border-light">
+                                        <div class="fw-bold text-dark mb-1">Smart Fixes</div>
+                                        <div class="text-muted">Always check the auto-suggested fixes. They can often solve common problems immediately.</div>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- Mini Recent Requests -->
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white">
+                                <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-history text-secondary me-2"></i> Recent History</h6>
+                            </div>
+                            <div class="card-body p-4 pt-3">
+                                <?php
+                                try {
+                                    $stmt = $pdo->prepare("SELECT ticket_number, title, status FROM tickets WHERE requester_id = ? ORDER BY created_at DESC LIMIT 3");
+                                    $stmt->execute([$user_id]);
+                                    $recent = $stmt->fetchAll();
+                                    if ($recent): foreach ($recent as $r):
+                                ?>
+                                            <div class="mb-3 pb-2 border-bottom border-light last-child-border-0">
+                                                <div class="d-flex justify-content-between align-items-start mb-1">
+                                                    <span class="text-muted fw-bold" style="font-size: 0.7rem;"><?php echo htmlspecialchars($r['ticket_number']); ?></span>
+                                                    <span class="badge bg-<?php echo getStatusColor($r['status']); ?> px-2" style="font-size: 0.6rem;"><?php echo ucfirst($r['status']); ?></span>
+                                                </div>
+                                                <div class="text-dark fw-medium text-truncate small"><?php echo htmlspecialchars($r['title']); ?></div>
+                                            </div>
+                                        <?php endforeach;
+                                    else: ?>
+                                        <p class="text-muted small text-center mb-0 py-3">No recent submissions.</p>
+                                <?php endif;
+                                } catch (PDOException $e) {
+                                } ?>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -809,118 +765,57 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         </main>
     </div>
 
-    <!-- Clear All Confirmation Modal -->
-    <div class="modal fade" id="clearAllModal" tabindex="-1" aria-labelledby="clearAllModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="clearAllModalLabel">
-                        <i class="fas fa-exclamation-triangle text-warning me-2"></i>
-                        Clear All Fields
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <!-- Modals -->
+    <div class="modal fade" id="previewModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-bottom-0">
+                    <h5 class="modal-title fw-bold">Review Your Submission</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body">
-                    <div class="alert alert-warning">
-                        <i class="fas fa-info-circle me-2"></i>
-                        <strong>Are you sure you want to clear all fields?</strong>
+                <div class="modal-body p-4 pt-0">
+                    <div class="p-3 bg-light rounded-3 border mb-4">
+                        <div class="row g-3">
+                            <div class="col-md-6"><small class="text-muted d-block fw-semibold text-uppercase" style="font-size: 0.6rem;">Title</small><span id="preview-title" class="fw-bold"></span></div>
+                            <div class="col-md-6"><small class="text-muted d-block fw-semibold text-uppercase" style="font-size: 0.6rem;">Category</small><span id="preview-category"></span></div>
+                            <div class="col-md-6"><small class="text-muted d-block fw-semibold text-uppercase" style="font-size: 0.6rem;">Subcategory</small><span id="preview-subcategory"></span></div>
+                            <div class="col-md-6"><small class="text-muted d-block fw-semibold text-uppercase" style="font-size: 0.6rem;">Location</small><span id="preview-location"></span></div>
+                        </div>
                     </div>
-                    <p>This action will:</p>
-                    <ul class="mb-0">
-                        <li>Clear all form inputs (title, description, category, etc.)</li>
-                        <li>Remove all selected files and attachments</li>
-                        <li>Reset all additional upload fields</li>
-                        <li><strong>This cannot be undone!</strong></li>
-                    </ul>
+                    <div class="mb-4">
+                        <small class="text-muted d-block fw-semibold text-uppercase mb-2" style="font-size: 0.6rem;">Description</small>
+                        <div class="p-3 border rounded-3 bg-white" id="preview-description" style="white-space: pre-wrap; font-size: 0.9rem;"></div>
+                    </div>
+                    <div>
+                        <small class="text-muted d-block fw-semibold text-uppercase mb-2" style="font-size: 0.6rem;">Attachments</small>
+                        <div id="preview-attachments" class="row g-2"></div>
+                    </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                        <i class="fas fa-times me-1"></i>
-                        Cancel
-                    </button>
-                    <button type="button" class="btn btn-warning" id="confirmClearAll">
-                        <i class="fas fa-eraser me-1"></i>
-                        Yes, Clear All
-                    </button>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-link text-secondary text-decoration-none" data-bs-dismiss="modal">Edit Details</button>
+                    <button type="button" class="btn btn-success rounded-3 px-4 fw-bold" id="confirmSubmit">Confirm & Submit</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Preview Modal -->
-    <div class="modal fade" id="previewModal" tabindex="-1" aria-labelledby="previewModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="previewModalLabel">
-                        <i class="fas fa-eye me-2"></i>
-                        Review Your Request
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <!-- Clear All Modal -->
+    <div class="modal fade" id="clearAllModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body">
-                    <div class="alert alert-info">
-                        <i class="fas fa-info-circle me-2"></i>
-                        Please review all information carefully before submitting your request.
+                <div class="modal-body text-center p-4">
+                    <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                        <i class="fas fa-eraser fa-2x"></i>
                     </div>
-
-                    <!-- Requester Info -->
-                    <div class="card mb-3">
-                        <div class="card-header bg-light">
-                            <h6 class="mb-0"><i class="fas fa-user me-2"></i>Requester Information</h6>
-                        </div>
-                        <div class="card-body">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p class="mb-1"><strong>Name:</strong> <?php echo htmlspecialchars($user_info['first_name'] . ' ' . $user_info['last_name']); ?></p>
-                                    <p class="mb-1"><strong>User Number:</strong> <?php echo htmlspecialchars($user_info['user_number'] ?? 'N/A'); ?></p>
-                                    <p class="mb-1"><strong>Email:</strong> <?php echo htmlspecialchars($user_info['email']); ?></p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p class="mb-1"><strong>Campus:</strong> <?php echo htmlspecialchars($user_info['campus_name'] ?? 'Not specified'); ?></p>
-                                    <p class="mb-1"><strong>Department:</strong> <?php echo htmlspecialchars($user_info['department_name'] ?? 'Not specified'); ?></p>
-                                    <p class="mb-1"><strong>Request Date:</strong> <?php echo date('F j, Y - g:i A'); ?></p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Request Details -->
-                    <div class="card mb-3">
-                        <div class="card-header bg-light">
-                            <h6 class="mb-0"><i class="fas fa-edit me-2"></i>Request Details</h6>
-                        </div>
-                        <div class="card-body">
-                            <p class="mb-2"><strong>Title:</strong> <span id="preview-title"></span></p>
-                            <p class="mb-2"><strong>Category:</strong> <span id="preview-category"></span></p>
-                            <p class="mb-2"><strong>Sub Category:</strong> <span id="preview-subcategory"></span></p>
-                            <p class="mb-2"><strong>Location:</strong> <span id="preview-location"></span></p>
-                            <p class="mb-2"><strong>Description:</strong></p>
-                            <div class="border p-2 bg-light" id="preview-description"></div>
-                        </div>
-                    </div>
-
-                    <!-- Attachments -->
-                    <div class="card mb-3">
-                        <div class="card-header bg-light">
-                            <h6 class="mb-0"><i class="fas fa-paperclip me-2"></i>Attachments</h6>
-                        </div>
-                        <div class="card-body">
-                            <div id="preview-attachments">
-                                <p class="text-muted">No attachments selected</p>
-                            </div>
-                        </div>
-                    </div>
+                    <h5 class="fw-bold text-dark">Clear all fields?</h5>
+                    <p class="text-muted small">This will reset the entire form and remove all selected attachments. This action cannot be undone.</p>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                        <i class="fas fa-edit me-1"></i>
-                        Edit Request
-                    </button>
-                    <button type="button" class="btn btn-success" id="confirmSubmit">
-                        <i class="fas fa-paper-plane me-1"></i>
-                        Submit Request
-                    </button>
+                <div class="modal-footer border-0 pt-0 justify-content-center pb-4">
+                    <button type="button" class="btn btn-light rounded-3 px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-danger rounded-3 px-4 fw-bold" id="confirmClearAll">Yes, Clear All</button>
                 </div>
             </div>
         </div>
@@ -928,29 +823,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Smooth page transition effect
         document.addEventListener('DOMContentLoaded', function() {
             document.body.style.opacity = '0';
-
+            document.body.style.transition = 'opacity 0.3s ease-in-out';
             setTimeout(function() {
                 document.body.style.opacity = '1';
             }, 50);
+
+            // Auto-focus title
+            document.getElementById('title').focus();
         });
 
-        // Smooth navigation effect for links
-        document.querySelectorAll('a[href]').forEach(link => {
-            link.addEventListener('click', function(e) {
-                if (this.href && !this.href.includes('#') && !this.target) {
-                    e.preventDefault();
-                    document.body.style.opacity = '0.7';
-                    setTimeout(() => {
-                        window.location.href = this.href;
-                    }, 150);
-                }
-            });
-        });
-
-        // File upload validation and preview
         function validateFileSize(files, maxSize = 100 * 1024 * 1024) {
             for (let file of files) {
                 if (file.size > maxSize) {
@@ -961,29 +844,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             return true;
         }
 
-        // Add more attachment functions
         function addImageAttachment() {
             const container = document.getElementById('image_attachments_container');
             const newItem = document.createElement('div');
             newItem.className = 'image-attachment-item mb-2';
             newItem.innerHTML = `
                 <div class="input-group">
-                    <input type="file" class="form-control" name="image_attachments[]" 
-                           accept=".jpg,.jpeg,.png,.gif,.bmp,.webp">
-                    <button type="button" class="btn btn-outline-danger" onclick="removeAttachment(this)">
-                        <i class="fas fa-times"></i> Remove
-                    </button>
+                    <input type="file" class="form-control form-control-sm" name="image_attachments[]" accept=".jpg,.jpeg,.png,.gif,.bmp,.webp">
+                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="this.parentElement.parentElement.remove()"><i class="fas fa-times"></i></button>
                 </div>
             `;
             container.appendChild(newItem);
-
-            // Add file validation to new input
-            const newInput = newItem.querySelector('input[type="file"]');
-            newInput.addEventListener('change', function(e) {
-                if (!validateFileSize(e.target.files)) {
-                    e.target.value = '';
-                }
-            });
         }
 
         function addVideoAttachment() {
@@ -992,22 +863,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             newItem.className = 'video-attachment-item mb-2';
             newItem.innerHTML = `
                 <div class="input-group">
-                    <input type="file" class="form-control" name="video_attachments[]" 
-                           accept=".mp4,.avi,.mov,.wmv,.flv,.webm,.mkv">
-                    <button type="button" class="btn btn-outline-danger" onclick="removeAttachment(this)">
-                        <i class="fas fa-times"></i> Remove
-                    </button>
+                    <input type="file" class="form-control form-control-sm" name="video_attachments[]" accept=".mp4,.avi,.mov,.wmv,.flv,.webm,.mkv">
+                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="this.parentElement.parentElement.remove()"><i class="fas fa-times"></i></button>
                 </div>
             `;
             container.appendChild(newItem);
-
-            // Add file validation to new input
-            const newInput = newItem.querySelector('input[type="file"]');
-            newInput.addEventListener('change', function(e) {
-                if (!validateFileSize(e.target.files)) {
-                    e.target.value = '';
-                }
-            });
         }
 
         function addDocumentAttachment() {
@@ -1016,391 +876,99 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             newItem.className = 'document-attachment-item mb-2';
             newItem.innerHTML = `
                 <div class="input-group">
-                    <input type="file" class="form-control" name="document_attachments[]" 
-                           accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.rtf,.odt,.ods">
-                    <button type="button" class="btn btn-outline-danger" onclick="removeAttachment(this)">
-                        <i class="fas fa-times"></i> Remove
-                    </button>
+                    <input type="file" class="form-control form-control-sm" name="document_attachments[]" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.rtf,.odt,.ods">
+                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="this.parentElement.parentElement.remove()"><i class="fas fa-times"></i></button>
                 </div>
             `;
             container.appendChild(newItem);
-
-            // Add file validation to new input
-            const newInput = newItem.querySelector('input[type="file"]');
-            newInput.addEventListener('change', function(e) {
-                if (!validateFileSize(e.target.files)) {
-                    e.target.value = '';
-                }
-            });
         }
 
-        function removeAttachment(button) {
-            const item = button.closest('.image-attachment-item, .video-attachment-item, .document-attachment-item');
-            item.remove();
-        }
-
-        // Initialize file validation for existing inputs
-        document.addEventListener('DOMContentLoaded', function() {
-            document.querySelectorAll('input[type="file"]').forEach(input => {
-                input.addEventListener('change', function(e) {
-                    if (!validateFileSize(e.target.files)) {
-                        e.target.value = '';
-                    }
-                });
-            });
-        });
-
-        // Function to update recommendations
         function updateRecommendations() {
             const title = document.getElementById('title').value;
             const description = document.getElementById('description').value;
             const categoryId = document.getElementById('category_id').value;
-
-            if (title || description || categoryId) {
-                // Show recommendations section
-                const recommendationsSection = document.getElementById('recommendations_section');
-                const recommendationsList = document.getElementById('recommendations_list');
-
-                // Get recommendations via AJAX
-                const formData = new URLSearchParams();
-                formData.append('title', title);
-                formData.append('description', description);
-                formData.append('category_id', categoryId);
-
-                fetch('?action=get_recommendations', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
-                        },
-                        body: formData.toString()
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.recommendations && data.recommendations.length > 0) {
-                            recommendationsList.innerHTML = '<ul class="mb-0">' +
-                                data.recommendations.map(rec => `<li>${rec}</li>`).join('') +
-                                '</ul>';
-                            recommendationsSection.style.display = 'block';
-                        } else {
-                            recommendationsSection.style.display = 'none';
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error loading recommendations:', error);
-                    });
-            } else {
+            if (!title && !description) {
                 document.getElementById('recommendations_section').style.display = 'none';
+                return;
             }
+            const formData = new URLSearchParams();
+            formData.append('title', title);
+            formData.append('description', description);
+            formData.append('category_id', categoryId);
+            fetch('?action=get_recommendations', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(r => r.json())
+                .then(data => {
+                    const section = document.getElementById('recommendations_section');
+                    const list = document.getElementById('recommendations_list');
+                    if (data.recommendations && data.recommendations.length > 0) {
+                        list.innerHTML = '<ul class="ps-3 mb-0">' + data.recommendations.map(r => `<li>${r}</li>`).join('') + '</ul>';
+                        section.style.display = 'block';
+                    } else {
+                        section.style.display = 'none';
+                    }
+                });
         }
 
-        // Subcategory filtering with AJAX
         document.getElementById('category_id').addEventListener('change', function() {
-            const categoryId = this.value;
-            const subcategorySelect = document.getElementById('subcategory_id');
-
-            // Clear subcategory options
-            subcategorySelect.innerHTML = '<option value="">Select sub category</option>';
-
-            if (categoryId) {
-                // Fetch subcategories via AJAX
-                fetch(`?action=get_subcategories&category_id=${categoryId}`)
-                    .then(response => response.json())
+            const id = this.value;
+            const sub = document.getElementById('subcategory_id');
+            sub.innerHTML = '<option value="">Loading...</option>';
+            if (id) {
+                fetch(`?action=get_subcategories&category_id=${id}`)
+                    .then(r => r.json())
                     .then(data => {
-                        data.forEach(subcategory => {
-                            const option = document.createElement('option');
-                            option.value = subcategory.id;
-                            option.textContent = subcategory.name;
-                            subcategorySelect.appendChild(option);
+                        sub.innerHTML = '<option value="">Select sub category</option>';
+                        data.forEach(s => {
+                            const opt = document.createElement('option');
+                            opt.value = s.id;
+                            opt.textContent = s.name;
+                            sub.appendChild(opt);
                         });
-                    })
-                    .catch(error => {
-                        console.error('Error loading subcategories:', error);
                     });
             }
-
-            // Update recommendations when category changes
             updateRecommendations();
         });
 
-        // Update recommendations when title or description changes
         document.getElementById('title').addEventListener('input', updateRecommendations);
         document.getElementById('description').addEventListener('input', updateRecommendations);
 
-        // Character counter for description
-        const description = document.getElementById('description');
-        const counter = document.createElement('div');
-        counter.className = 'form-text text-end';
-        counter.id = 'charCounter';
-        description.parentNode.appendChild(counter);
-
-        function updateCounter() {
-            const length = description.value.length;
-            counter.textContent = `${length} characters`;
-            counter.className = length > 1000 ? 'form-text text-end text-warning' : 'form-text text-end text-muted';
-        }
-
-        description.addEventListener('input', updateCounter);
-        updateCounter();
-
-        // Auto-resize textarea
-        description.addEventListener('input', function() {
-            this.style.height = 'auto';
-            this.style.height = this.scrollHeight + 'px';
-        });
-
-        // Form submission validation
-        document.getElementById('ticketForm').addEventListener('submit', function(e) {
-            const recommendationsSection = document.getElementById('recommendations_section');
-            const recommendationsTried = document.getElementById('recommendations_tried');
-
-            // If recommendations are shown, require checkbox to be checked
-            if (recommendationsSection.style.display !== 'none' && !recommendationsTried.checked) {
-                e.preventDefault();
-                alert('Please confirm that you have tried the recommended steps before submitting the ticket.');
-                recommendationsTried.focus();
-                return false;
-            }
-        });
-
-        // Preview functionality
         document.getElementById('previewBtn').addEventListener('click', function() {
-            // Validate required fields
             const form = document.getElementById('ticketForm');
             if (!form.checkValidity()) {
                 form.reportValidity();
                 return;
             }
 
-            // Populate preview modal
             document.getElementById('preview-title').textContent = document.getElementById('title').value;
-
-            const categorySelect = document.getElementById('category_id');
-            document.getElementById('preview-category').textContent =
-                categorySelect.options[categorySelect.selectedIndex].text;
-
-            const subcategorySelect = document.getElementById('subcategory_id');
-            document.getElementById('preview-subcategory').textContent =
-                subcategorySelect.value ? subcategorySelect.options[subcategorySelect.selectedIndex].text : 'None';
-
-            const locationSelect = document.getElementById('location_id');
-            document.getElementById('preview-location').textContent =
-                locationSelect.options[locationSelect.selectedIndex].text;
-
+            document.getElementById('preview-category').textContent = document.getElementById('category_id').options[document.getElementById('category_id').selectedIndex].text;
+            document.getElementById('preview-subcategory').textContent = document.getElementById('subcategory_id').value ? document.getElementById('subcategory_id').options[document.getElementById('subcategory_id').selectedIndex].text : 'None';
+            document.getElementById('preview-location').textContent = document.getElementById('location_id').options[document.getElementById('location_id').selectedIndex].text;
             document.getElementById('preview-description').textContent = document.getElementById('description').value;
 
-            // Show attachments with image previews
-            const attachmentsContainer = document.getElementById('preview-attachments');
-            attachmentsContainer.innerHTML = '';
-
-            let hasAttachments = false;
-
-            // Check each attachment type
-            const attachmentTypes = [{
-                    container: 'image_attachments_container',
-                    label: 'Images',
-                    icon: 'fas fa-image text-success'
-                },
-                {
-                    container: 'video_attachments_container',
-                    label: 'Videos',
-                    icon: 'fas fa-video text-danger'
-                },
-                {
-                    container: 'document_attachments_container',
-                    label: 'Documents',
-                    icon: 'fas fa-file-alt text-success'
-                }
-            ];
-
-            attachmentTypes.forEach(type => {
-                const container = document.getElementById(type.container);
-                const fileInputs = container.querySelectorAll('input[type="file"]');
-                const files = [];
-
-                // Collect all files from all inputs of this type
-                fileInputs.forEach(input => {
-                    if (input.files.length > 0) {
-                        Array.from(input.files).forEach(file => files.push(file));
-                    }
-                });
-
-                if (files.length > 0) {
-                    hasAttachments = true;
-                    const typeDiv = document.createElement('div');
-                    typeDiv.className = 'mb-3';
-                    typeDiv.innerHTML = `<h6 class="fw-bold text-success"><i class="${type.icon} me-2"></i>${type.label}:</h6>`;
-
-                    const filesContainer = document.createElement('div');
-                    filesContainer.className = 'row';
-
-                    files.forEach(file => {
-                        const fileDiv = document.createElement('div');
-                        fileDiv.className = 'col-md-6 mb-2';
-
-                        if (type.container.includes('image')) {
-                            // Show image preview
-                            const reader = new FileReader();
-                            reader.onload = function(e) {
-                                fileDiv.innerHTML = `
-                                    <div class="card">
-                                        <img src="${e.target.result}" class="card-img-top" style="height: 150px; object-fit: cover;" alt="Image preview">
-                                        <div class="card-body p-2">
-                                            <p class="card-text small mb-0">
-                                                <i class="fas fa-image text-success me-1"></i>
-                                                ${file.name}
-                                            </p>
-                                            <small class="text-muted">${(file.size / 1024 / 1024).toFixed(2)} MB</small>
-                                        </div>
-                                    </div>
-                                `;
-                            };
-                            reader.readAsDataURL(file);
-                        } else if (type.container.includes('video')) {
-                            // Show video preview
-                            const reader = new FileReader();
-                            reader.onload = function(e) {
-                                fileDiv.innerHTML = `
-                                    <div class="card">
-                                        <video class="card-img-top" style="height: 150px; object-fit: cover;" controls>
-                                            <source src="${e.target.result}" type="${file.type}">
-                                            Your browser does not support the video tag.
-                                        </video>
-                                        <div class="card-body p-2">
-                                            <p class="card-text small mb-0">
-                                                <i class="fas fa-video text-danger me-1"></i>
-                                                ${file.name}
-                                            </p>
-                                            <small class="text-muted">${(file.size / 1024 / 1024).toFixed(2)} MB</small>
-                                        </div>
-                                    </div>
-                                `;
-                            };
-                            reader.readAsDataURL(file);
-                        } else {
-                            // Show document icon
-                            let iconClass = 'fas fa-file-alt';
-                            let iconColor = 'text-success';
-
-                            if (file.name.toLowerCase().includes('.pdf')) {
-                                iconClass = 'fas fa-file-pdf';
-                                iconColor = 'text-danger';
-                            } else if (file.name.toLowerCase().includes('.doc') || file.name.toLowerCase().includes('.docx')) {
-                                iconClass = 'fas fa-file-word';
-                                iconColor = 'text-success';
-                            } else if (file.name.toLowerCase().includes('.xls') || file.name.toLowerCase().includes('.xlsx')) {
-                                iconClass = 'fas fa-file-excel';
-                                iconColor = 'text-success';
-                            }
-
-                            fileDiv.innerHTML = `
-                                <div class="card">
-                                    <div class="card-body text-center p-3">
-                                        <i class="${iconClass} ${iconColor}" style="font-size: 3rem;"></i>
-                                        <p class="card-text small mt-2 mb-0">${file.name}</p>
-                                        <small class="text-muted">${(file.size / 1024 / 1024).toFixed(2)} MB</small>
-                                    </div>
-                                </div>
-                            `;
-                        }
-
-                        filesContainer.appendChild(fileDiv);
-                    });
-
-                    typeDiv.appendChild(filesContainer);
-                    attachmentsContainer.appendChild(typeDiv);
+            const attPreview = document.getElementById('preview-attachments');
+            attPreview.innerHTML = '';
+            let fileCount = 0;
+            document.querySelectorAll('input[type="file"]').forEach(input => {
+                if (input.files.length > 0) {
+                    fileCount++;
+                    const file = input.files[0];
+                    const div = document.createElement('div');
+                    div.className = 'col-4';
+                    div.innerHTML = `<div class="p-2 border rounded-3 bg-light text-center small text-truncate"><i class="fas fa-paperclip me-1 opacity-50"></i>${file.name}</div>`;
+                    attPreview.appendChild(div);
                 }
             });
+            if (fileCount === 0) attPreview.innerHTML = '<div class="col-12 text-muted small">No files attached.</div>';
 
-            if (!hasAttachments) {
-                attachmentsContainer.innerHTML = '<p class="text-muted">No attachments selected</p>';
-            }
-
-            // Show modal
-            const modal = new bootstrap.Modal(document.getElementById('previewModal'));
-            modal.show();
+            new bootstrap.Modal(document.getElementById('previewModal')).show();
         });
 
-        // Clear All functionality
-        document.getElementById('clearAllBtn').addEventListener('click', function() {
-            const modal = new bootstrap.Modal(document.getElementById('clearAllModal'));
-            modal.show();
-        });
-
-        document.getElementById('confirmClearAll').addEventListener('click', function() {
-            // Clear all form inputs
-            document.getElementById('ticketForm').reset();
-
-            // Clear all text inputs and textareas
-            document.querySelectorAll('#ticketForm input[type="text"], #ticketForm textarea, #ticketForm select').forEach(input => {
-                input.value = '';
-            });
-
-            // Reset dropdowns to default
-            document.getElementById('category_id').selectedIndex = 0;
-            document.getElementById('subcategory_id').innerHTML = '<option value="">Select sub category</option>';
-            document.getElementById('location_id').selectedIndex = 0;
-
-            // Clear all file inputs and reset attachment containers
-            ['image', 'video', 'document'].forEach(type => {
-                const container = document.getElementById(`${type}_attachments_container`);
-                const firstItem = container.querySelector(`.${type}-attachment-item`);
-
-                // Clear the first input
-                const firstInput = firstItem.querySelector('input[type="file"]');
-                firstInput.value = '';
-
-                // Remove all additional attachment items (keep only the first one)
-                const additionalItems = container.querySelectorAll(`.${type}-attachment-item:not(:first-child)`);
-                additionalItems.forEach(item => item.remove());
-
-                // Update the first item button to "Add More"
-                const firstButton = firstItem.querySelector('button');
-                firstButton.className = 'btn btn-outline-success';
-                firstButton.innerHTML = '<i class="fas fa-plus"></i> Add More';
-                firstButton.onclick = type === 'image' ? addImageAttachment :
-                    type === 'video' ? addVideoAttachment : addDocumentAttachment;
-            });
-
-            // Clear preview areas
-            document.getElementById('image_preview').innerHTML = '';
-            document.getElementById('video_preview').innerHTML = '';
-            document.getElementById('document_preview').innerHTML = '';
-
-            // Close the modal
-            const modal = bootstrap.Modal.getInstance(document.getElementById('clearAllModal'));
-            modal.hide();
-
-            // Show success message
-            const successAlert = document.createElement('div');
-            successAlert.className = 'alert alert-success alert-dismissible fade show';
-            successAlert.innerHTML = `
-                <i class="fas fa-check-circle me-2"></i>
-                All fields have been cleared successfully!
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            `;
-
-            // Insert the alert at the top of the form
-            const form = document.getElementById('ticketForm');
-            form.parentNode.insertBefore(successAlert, form);
-
-            // Auto-dismiss the alert after 3 seconds
-            setTimeout(() => {
-                if (successAlert.parentNode) {
-                    successAlert.remove();
-                }
-            }, 3000);
-
-            // Focus on the first input
-            document.getElementById('title').focus();
-        });
-
-        // Confirm submit
-        document.getElementById('confirmSubmit').addEventListener('click', function() {
-            document.getElementById('ticketForm').submit();
-        });
-
-        // Auto-focus on first field
-        document.getElementById('title').focus();
+        document.getElementById('confirmSubmit').addEventListener('click', () => document.getElementById('ticketForm').submit());
+        document.getElementById('clearAllBtn').addEventListener('click', () => new bootstrap.Modal(document.getElementById('clearAllModal')).show());
+        document.getElementById('confirmClearAll').addEventListener('click', () => location.reload());
     </script>
 </body>
 
